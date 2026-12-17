@@ -1,0 +1,21 @@
+SCOPE VIEWER - PC
+=================
+
+1. Double-click "Scope Viewer.html". It opens in your web browser
+   (Chrome or Edge recommended).
+2. Drag a photo onto the page, or click to choose one.
+3. The five scopes appear below the photo.
+
+Nothing to install. No internet needed. Your photos stay on your computer.
+
+Top bar: "Colour" chooses sRGB or Display P3 (use P3 for wide-colour photos,
+such as those from recent iPhones). "Luma" chooses how brightness is
+calculated. If unsure, leave them on sRGB and Rec.709.
+
+Scopes hard to read? Move the "Trace" slider (what comes from your photo) or
+the "Grid" slider (the fixed lines and targets). "Reset" puts both at 100%.
+
+Useful keys:  N = new image    B = compare two images    ? = all shortcuts
+
+If the page goes blank after choosing a file, the file was not a readable
+image. Press F5 (refresh) and pick a JPG or PNG.

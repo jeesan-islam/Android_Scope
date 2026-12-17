@@ -1,0 +1,2599 @@
+ ▐▛███▛█   Claude Code v2.1.348
+▝▜██████▀  Sonnet 5.5 · Claude Pro
+ ▝▝   ▝▝   D:\Software\My Build\Andriod Scopes\android
+
+
+❯ /effort                                                                       
+  ⎿  Set effort level to low (saved as your default for new sessions): Quick,
+     straightforward implementation with minimal overhead
+
+❯ /output-style                                                                 
+  ⎿  Output style: default
+
+     Available styles:
+     - default (current)
+     - Proactive: Claude executes immediately, minimizes interruptions, and prefers action over planning
+     - Concise: Claude responds tersely, leading with results and skipping preamble and narration
+     - Explanatory: Claude explains its implementation choices and codebase patterns
+     - Learning: Claude pauses and asks you to write small pieces of code for hands-on practice
+
+     Usage: /output-style <style>
+
+❯ /output-style Concise                                                         
+  ⎿  Output style set to Concise
+
+❯ I want to turn this project into apk to install and use it has a app in my    
+  android phone! Also I don't want you to start building now, instead let's     
+  talk and discuss what approaches we have in options, only mention those       
+  approaches which will yeild significate optimizing and smooth and perforance. 
+  Let's start!                                                                  
+
+  Searched for 5 patterns, read 5 files, ran 1 shell command (ctrl+o to expand)
+
+● The app is a single offline page, so wrapping it in an APK and dropping
+  Next.js is easy; the real speed gain comes from moving pixel decoding and
+  scope computation off the main thread, with a GPU option recommended for big
+  images. A native rewrite would be fastest but means rebuilding every feature,
+  so I'd suggest the Capacitor plus WebGL2 route. · summary
+
+● Answered Claude's questions:
+  ⎿  · Which approach for the scope viewer APK do you want to explore further? →
+     Native Kotlin rewrite
+     · What will you analyse on the phone? → Photos only
+
+● Native gives the edge mainly on startup, memory and gesture smoothness for
+  photos, so the choice is yours: I'd pick OpenGL ES 3.1 compute shaders for the
+  scopes, with Vulkan overkill here and a CPU C++ path slower on big images.
+  Porting the core scopes first gets an installable APK sooner, with the rest to
+  follow. · summary
+
+● Answered Claude's questions:
+  ⎿  · Which compute engine should the native Kotlin app use for the scopes? → 
+     OpenGL ES 3.1 (Recommended)
+     · What should the first installable version of the native app include? → 
+     Core first (Recommended)
+
+● Updated plan
+  ⎿  /plan to preview
+
+● Approved Claude's plan
+  ⎿  Plan saved to: C:\Users\MD Jeesan Islam\.claude\plans\i-want-to-turn-hummin
+     g-rain-of-43ea5679-b6b0-4096-9a6b-ce8055b99dce.md · /plan to edit
+     Native Android Scope Viewer
+
+     Context
+
+     Turn the scope viewer (public/scope-viewer.html, a self-contained offline
+     page; the Next.js app only iframes it) into an installable APK with the
+     best smoothness and performance. Chosen: native Kotlin rewrite, photos
+     only, OpenGL ES 3.1 compute, core features first.
+
+     Approach
+
+     - New project in android/ (Kotlin, Jetpack Compose, minSdk 26). Existing
+       web code stays untouched as the reference.
+     - Decode off the main thread with ImageDecoder, capping analysis size at
+       the GPU's max texture size; downscaled bitmap for preview.
+     - Upload once as a GL texture. Compute shaders build histogram, waveform,
+       parade and vectorscope bins in SSBOs; recompute only when the image or
+       settings change.
+     - Render scopes from those bins; zoom/pan only changes a transform.
+     - Devices without ES 3.1: show an unsupported message.
+
+     First APK
+
+     Image picker (system Photo Picker), preview, histogram (log/luma),
+     waveform, parade, vectorscope with graticule and skin-tone line, zoom/pan,
+     PNG export via MediaStore.
+
+     Later stages
+
+     RGB waveform, pixel read-out and pins, false colour/zebra, A/B compare and
+     diff, EXIF panel, presets, remaining overlays.
+
+     Port from public/scope-viewer.html
+
+     Worker binning maths, luma presets (LUMA_PRESETS), vectorscope Cb/Cr
+     targets and rotation, IRE mapping.
+
+     Prerequisites
+
+     Android Studio (JDK + SDK); a phone with USB debugging. Git is not on PATH
+     in this shell.
+
+     Verification
+
+     - ./gradlew testDebugUnitTest: CPU reference binning tests.
+     - On the phone: compare GPU bins with the CPU reference and the web app on
+       the same test images; try a 50 MP photo; check memory and frame timing in
+       the profiler.
+     - ./gradlew assembleRelease (signed), then adb install.
+
+  Searched for 1 pattern, read 1 file, ran 4 shell commands (ctrl+o to expand)
+
+● Tooling is there (Android Studio's JDK, SDK at D:\Android\Sdk, Gradle 9.6).
+  Writing the project in android/ now.
+
+● Write(settings.gradle.kts)
+  ⎿  Wrote 15 lines to settings.gradle.kts
+       1 pluginManagement {
+       2     repositories {
+       3         google()
+       4         mavenCentral()
+       5         gradlePluginPortal()
+       6     }
+       7 }
+       8 dependencyResolutionManagement {
+       9     repositories {
+      10         google()
+     … +5 lines (ctrl+o to expand)
+
+● Write(build.gradle.kts)
+  ⎿  Wrote 4 lines to build.gradle.kts
+      1 plugins {
+      2     id("com.android.application") version "9.5.3" apply false
+      3     id("org.jetbrains.kotlin.plugin.compose") version "2.4.21" ap
+        ply false
+      4 }
+
+● Write(gradle.properties)
+  ⎿  Wrote 3 lines to gradle.properties
+      1 org.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8
+      2 android.useAndroidX=true
+      3 android.overridePathCheck=true
+
+● Write(local.properties)
+  ⎿  Wrote 1 line to local.properties
+      1 sdk.dir=D\:\\Android\\Sdk
+
+● Write(.gitignore)
+  ⎿  Wrote 4 lines to .gitignore
+      1 .gradle/
+      2 build/
+      3 local.properties
+      4 *.jks
+
+● Write(app\build.gradle.kts)
+  ⎿  Wrote 46 lines to app\build.gradle.kts
+       1 plugins {
+       2     id("com.android.application")
+       3     id("org.jetbrains.kotlin.plugin.compose")
+       4 }
+       5 
+       6 android {
+       7     namespace = "com.scopeviewer"
+       8     compileSdk = 37
+       9 
+      10     defaultConfig {
+     … +36 lines (ctrl+o to expand)
+
+● Write(app\src\main\AndroidManifest.xml)
+  ⎿  Wrote 19 lines to app\src\main\AndroidManifest.xml
+       1 <?xml version="1.0" encoding="utf-8"?>
+       2 <manifest xmlns:android="http://schemas.android.com/apk/res/andr
+         oid">
+       3     <uses-feature android:glEsVersion="0x00030001" android:requi
+         red="true" />
+       4     <application
+       5         android:allowBackup="false"
+       6         android:icon="@drawable/ic_launcher"
+       7         android:label="Scope Viewer"
+       8         android:largeHeap="true"
+     … +11 lines (ctrl+o to expand)
+
+● Write(app\src\main\res\drawable\ic_launcher.xml)
+  ⎿  Wrote 7 lines to app\src\main\res\drawable\ic_launcher.xml
+      1 <vector xmlns:android="http://schemas.android.com/apk/res/android
+        "
+      2     android:width="48dp" android:height="48dp"
+      3     android:viewportWidth="48" android:viewportHeight="48">
+      4     <path android:fillColor="#07080B" android:pathData="M0,0h48v4
+        8h-48z" />
+      5     <path android:strokeColor="#F0C850" android:strokeWidth="1.5"
+         android:pathData="M24,8a16,16 0,1 0,0.01 0z" />
+      6     <path android:strokeColor="#96FFB9" android:strokeWidth="2.5"
+         android:pathData="M10,30l6,-8l5,5l6,-13l5,17l6,-7" />
+     … +1 line (ctrl+o to expand)
+
+● Write(app\src\main\java\com\scopeviewer\ScopeMath.kt)  ⎿  Wrote 55 lines to app\src\main\java\com\scopeviewer\ScopeMath.kt
+       1 package com.scopeviewer
+       2 
+       3 /** Integer luma weights (x10000), so CPU and GPU binning agree 
+         exactly. */
+       4 enum class LumaPreset(val label: String, val r: Int, val g: Int,
+          val b: Int) {
+       5     REC709("Rec.709", 2126, 7152, 722),
+       6     REC601("Rec.601", 2990, 5870, 1140),
+       7     REC2020("Rec.2020", 2627, 6780, 593),
+       8 }
+     … +47 lines (ctrl+o to expand)
+
+● Write(app\src\main\java\com\scopeviewer\ScopeEngine.kt)
+  ⎿  Wrote 182 lines to app\src\main\java\com\scopeviewer\ScopeEngine.kt
+       1 package com.scopeviewer
+       2 
+       3 import android.graphics.Bitmap
+       4 import android.opengl.EGL14
+       5 import android.opengl.EGLConfig
+       6 import android.opengl.EGLContext
+       7 import android.opengl.EGLDisplay
+       8 import android.opengl.EGLSurface
+       9 import android.opengl.GLES20
+      10 import android.opengl.GLES30
+     … +172 lines (ctrl+o to expand)
+
+● Write(app\src\main\java\com\scopeviewer\Renderers.kt)
+  ⎿  Wrote 238 lines to app\src\main\java\com\scopeviewer\Renderers.kt
+       1 package com.scopeviewer
+       2 
+       3 import android.graphics.Bitmap
+       4 import android.graphics.BlendMode
+       5 import android.graphics.Canvas
+       6 import android.graphics.Color
+       7 import android.graphics.DashPathEffect
+       8 import android.graphics.Paint
+       9 import android.graphics.Path
+      10 import android.graphics.RectF
+     … +228 lines (ctrl+o to expand)
+
+● Write(app\src\main\java\com\scopeviewer\ScopeViewModel.kt)
+  ⎿  Wrote 148 lines to app\src\main\java\com\scopeviewer\ScopeViewModel.kt
+       1 package com.scopeviewer
+       2 
+       3 import android.app.Application
+       4 import android.content.ContentValues
+       5 import android.graphics.Bitmap
+       6 import android.graphics.Canvas
+       7 import android.graphics.ColorSpace
+       8 import android.graphics.ImageDecoder
+       9 import android.net.Uri
+      10 import android.os.Environment
+     … +138 lines (ctrl+o to expand)
+
+● Write(app\src\main\java\com\scopeviewer\MainActivity.kt)
+  ⎿  Wrote 150 lines to app\src\main\java\com\scopeviewer\MainActivity.kt
+       1 package com.scopeviewer
+       2 
+       3 import android.os.Bundle
+       4 import androidx.activity.ComponentActivity
+       5 import androidx.activity.compose.rememberLauncherForActivityResu
+         lt
+       6 import androidx.activity.compose.setContent
+       7 import androidx.activity.enableEdgeToEdge
+       8 import androidx.activity.result.PickVisualMediaRequest
+       9 import androidx.activity.result.contract.ActivityResultContracts
+     … +141 lines (ctrl+o to expand)
+
+● Write(app\src\test\java\com\scopeviewer\ScopeMathTest.kt)
+  ⎿  Wrote 36 lines to app\src\test\java\com\scopeviewer\ScopeMathTest.kt
+      1 package com.scopeviewer
+      2 
+      3 import org.junit.Assert.assertEquals
+      4 import org.junit.Test
+      5 
+      6 class ScopeMathTest {
+      7     private val white = 0xFFFFFFFF.toInt()
+      8     private val black = 0xFF000000.toInt()
+      9     private val red = 0xFFFF0000.toInt()
+     … +27 lines (ctrl+o to expand)
+
+● Write(app\src\androidTest\java\com\scopeviewer\GpuBinsTest.kt)
+  ⎿  Wrote 33 lines to
+     app\src\androidTest\java\com\scopeviewer\GpuBinsTest.kt
+       1 package com.scopeviewer
+       2 
+       3 import android.graphics.Bitmap
+       4 import kotlin.random.Random
+       5 import org.junit.Assert.assertArrayEquals
+       6 import org.junit.Assert.assertEquals
+       7 import org.junit.Assert.assertTrue
+       8 import org.junit.Test
+       9 
+      10 /** Runs on a device or emulator: the shader must match the CPU 
+     … +24 lines (~1 KB) (ctrl+o to expand)
+
+  Ran 5 shell commands · 1 failed (ctrl+o to expand)
+
+● The APK is built: D:\Software\My Build\Andriod 
+  Scopes\android\app\build\outputs\apk\release\app-release.apk (1.6 MB). The CPU
+  unit tests pass, but it hasn't run on any device yet, because no phone or
+  emulator is available. The GPU scopes and the screen layout are untested.
+
+  Install: copy the APK to your phone, open it and allow "install unknown apps".
+
+
+  Included: photo picker, preview, Rec.709/601/2020 presets, histogram
+  (log/luma), waveform (IRE), RGB parade, vectorscope with skin-tone line, pinch
+  zoom, pan, double-tap reset and PNG export to Pictures/ScopeViewer.
+
+  Differences from the plan:
+  - It needs Android 10 or newer (the plan said Android 8), which keeps image
+    decoding and saving simple.
+  - The GPU does the counting, and the scopes are then drawn with Android's
+    standard canvas.
+  - Waveform and parade are capped at 1024 columns, and images at 8192 px on the
+    long side.
+  - It is signed with the debug key, which is fine for your own phone but not
+    for distribution.
+
+  To test properly: enable USB debugging on your phone, connect it and tell me.
+  I can then run the GPU-versus-CPU test, install the app and try a large photo.
+
+✻ Baked for 8m 22s · done 1:37 PM
+
+※ recap: We're turning your scope viewer into a native Android app; the release APK is built but hasn't run on a device. Next, connect your phone with USB debugging so I can test it. (turn off recaps in /config)
+
+❯ Yes I tested the release apk it work fine for 4k and 7k photos!               
+
+● Good to hear, 4K and 7K photos working covers the main performance risk. One
+  thing is still unchecked: that the GPU numbers match the CPU reference. You
+  can confirm it by connecting your phone with USB debugging so I can run that
+  test, or by comparing one photo against the web version.
+
+  The later stages still to build are:
+  1. Pixel read-out and pins
+  2. False colour and zebra
+  3. A/B compare and diff
+  4. EXIF panel
+  5. RGB waveform, presets and the remaining overlays
+
+  Which should I do next? I'd start with false colour, zebra and pixel read-out,
+  since they're the most useful when judging a photo.
+
+✻ Brewed for 2s · done 1:44 PM
+
+❯ Now, build the full project!                                                  
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● Updated plan
+  ⎿  /plan to preview
+
+● Approved Claude's plan
+  ⎿  Plan saved to: C:\Users\MD Jeesan Islam\.claude\plans\i-want-to-turn-hummin
+     g-rain-of-43ea5679-b6b0-4096-9a6b-ce8055b99dce.md · /plan to edit
+     Scope Viewer Android: full feature parity
+
+     Context
+
+     The first native APK (android/) is built and works on the user's phone with
+     4K and 7K photos. Now port every remaining feature of
+     public/scope-viewer.html (the reference for behaviour and constants).
+
+     Stages (each ends with a working release APK)
+
+     1. Bins and stats: extend ScopeEngine/ScopeMath with per-cell RGB sums for
+        waveform and vectorscope; add statistics panel, colour vectorscope
+        trace, waveform colour / false colour / RGB overlay, RGB waveform scope.
+     2. Histogram modes: peak hold, parade, zones, percentiles, CDF, snapshot
+        ghost, CSV export.
+     3. Preview tools: pinch zoom, loupe, pixel read-out, pins, probe line,
+        qualifier focus, rotate/flip (preview only, matching web), zebra, false
+        colour, composition guides.
+     4. A/B compare: second image; overlay, difference and diff-overlay, alpha
+        and threshold.
+     5. Panels and app: image info, EXIF (android.media.ExifInterface), presets
+        (SharedPreferences) and persisted prefs, gamut overlay, scope background
+        themes, light/dark theme, fullscreen scope, layouts including
+        tablet/landscape, Export All.
+
+     Keyboard shortcuts and their help dialog become on-screen controls and a
+     short gesture help.
+
+     Files
+
+     - android/app/src/main/java/com/scopeviewer/: extend ScopeEngine.kt,
+       ScopeMath.kt, Renderers.kt, ScopeViewModel.kt; split MainActivity.kt into
+       UI files (preview, scope cards, panels).
+     - Preview overlays reuse the downscaled preview bitmap; exact pixel values
+       come from the kept analysis bitmap.
+
+     Memory
+
+     Keeping the full bitmap for read-out and a second image for compare raises
+     memory use; cap B to A's analysis size and recycle on replace.
+
+     Verification
+
+     - gradlew testDebugUnitTest assembleDebugAndroidTest assembleRelease after
+       each stage; unit tests for new maths (stats, diff, percentiles).
+     - With the phone on USB debugging: gradlew connectedDebugAndroidTest (GPU
+       vs CPU), install, compare against the web version on the same photos
+       including a 7K one.
+     - Without a device, report UI and GPU behaviour as untested.
+
+  Searched for 1 pattern, read 1 file (ctrl+o to expand)
+
+● Writing stage 1 to 5 code now: the math and GPU engine first.
+
+● Write(app\src\main\java\com\scopeviewer\ScopeMath.kt)
+  ⎿  Added 122 lines, removed 10 lines
+       1  package com.scopeviewer
+       2 
+       3 +import kotlin.math.abs                                         
+       4 +import kotlin.math.roundToInt                                  
+       5 +                                                               
+       6  /** Integer luma weights (x10000), so CPU and GPU binning agree
+           exactly. */
+       7  enum class LumaPreset(val label: String, val r: Int, val g: Int
+          , val b: Int) {
+       8      REC709("Rec.709", 2126, 7152, 722),
+       9      REC601("Rec.601", 2990, 5870, 1140),
+      10      REC2020("Rec.2020", 2627, 6780, 593),
+      11 +    ;                                                          
+      12 +                                                               
+      13 +    fun luma(argb: Int): Float =                               
+      14 +        (r * (argb shr 16 and 255) + g * (argb shr 8 and 255) +
+         + b * (argb and 255)) / 10000f                                  
+      15  }
+      16 
+      17  const val VEC_SIZE = 512
+      18  const val MAX_COLUMNS = 1024
+      19 +private const val VEC_CELLS = VEC_SIZE * VEC_SIZE              
+      20 
+      21  /**
+      22   * One flat array, same layout as the GPU buffer:
+      15 - * hist R,G,B,Y (256 each) | waveform cols*256 | parade R,G,B (
+         -cols*256 each) | vectorscope 512*512.                          
+      23 + * hist R,G,B,Y (256 each) | waveform cols*256 | parade R,G,B (
+         +cols*256 each) | vectorscope 512*512 |                         
+      24 + * waveform colour sums R,G,B (cols*256 each) | vectorscope col
+         +our sums R,G,B (512*512 each).                                 
+      25 + * Colour sums hold value/4 so that a single cell cannot overfl
+         +ow 32 bits.                                                    
+      26   */
+      27  class ScopeBins(val columns: Int, val data: IntArray) {
+      28 +    private val plane get() = columns * 256                    
+      29      val waveOffset get() = HIST_SIZE
+      19 -    fun paradeOffset(channel: Int) = HIST_SIZE + columns * 256 
+         -* (1 + channel)                                                
+      20 -    val vecOffset get() = HIST_SIZE + columns * 256 * 4        
+      30 +    fun paradeOffset(channel: Int) = HIST_SIZE + plane * (1 + c
+         +hannel)                                                        
+      31 +    val vecOffset get() = HIST_SIZE + plane * 4                
+      32 +    fun waveColourOffset(channel: Int) = vecOffset + VEC_CELLS 
+         ++ plane * channel                                              
+      33 +    fun vecColourOffset(channel: Int) = waveColourOffset(3) + V
+         +EC_CELLS * channel                                             
+      34 
+      35 +    val pixelCount: Int get() = (0 until 256).sumOf { data[it] 
+         +}                                                              
+      36 +                                                               
+      37 +    fun histogram(channel: Int): IntArray = data.copyOfRange(ch
+         +annel * 256, channel * 256 + 256)                              
+      38 +                                                               
+      39      companion object {
+      40          const val HIST_SIZE = 1024
+      24 -        fun size(columns: Int) = HIST_SIZE + columns * 256 * 4 
+         -+ VEC_SIZE * VEC_SIZE                                          
+      41 +        fun size(columns: Int) = HIST_SIZE + columns * 256 * 7 
+         ++ VEC_CELLS * 4                                                
+      42 +                                                               
+      43 +        fun averageColour(sum: Int, count: Int): Float = ((sum.
+         +toLong() and 0xFFFFFFFFL).toFloat() / count) * 4f + 1.5f       
+      44      }
+      45  }
+      46 
+     ...
+       55          val g = p shr 8 and 255
+       56          val b = p and 255
+       57          val y = (preset.r * r + preset.g * g + preset.b * b) /
+            10000
+       39 -        val col = (i % width) * columns / width               
+       58 +        val cell = (i % width) * columns / width * 256 + y    
+       59          d[r]++
+       60          d[256 + g]++
+       61          d[512 + b]++
+       62          d[768 + y]++
+       44 -        d[bins.waveOffset + col * 256 + y]++                  
+       45 -        d[bins.paradeOffset(0) + col * 256 + r]++             
+       46 -        d[bins.paradeOffset(1) + col * 256 + g]++             
+       47 -        d[bins.paradeOffset(2) + col * 256 + b]++             
+       63 +        d[bins.waveOffset + cell]++                           
+       64 +        d[bins.paradeOffset(0) + cell - y + r]++              
+       65 +        d[bins.paradeOffset(1) + cell - y + g]++              
+       66 +        d[bins.paradeOffset(2) + cell - y + b]++              
+       67          val cb = (-0.168736f * r - 0.331264f * g + 0.5f * b) /
+            128f
+       68          val cr = (0.5f * r - 0.418688f * g - 0.081312f * b) /
+           128f
+       69          val gx = ((cr + 1f) * 0.5f * (VEC_SIZE - 1)).toInt().c
+           oerceIn(0, VEC_SIZE - 1)
+       70          val gy = ((cb + 1f) * 0.5f * (VEC_SIZE - 1)).toInt().c
+           oerceIn(0, VEC_SIZE - 1)
+       52 -        d[bins.vecOffset + gy * VEC_SIZE + gx]++              
+       71 +        val v = gy * VEC_SIZE + gx                            
+       72 +        d[bins.vecOffset + v]++                               
+       73 +        d[bins.waveColourOffset(0) + cell] += r shr 2         
+       74 +        d[bins.waveColourOffset(1) + cell] += g shr 2         
+       75 +        d[bins.waveColourOffset(2) + cell] += b shr 2         
+       76 +        d[bins.vecColourOffset(0) + v] += r shr 2             
+       77 +        d[bins.vecColourOffset(1) + v] += g shr 2             
+       78 +        d[bins.vecColourOffset(2) + v] += b shr 2             
+       79      }
+       80      return bins
+       81  }
+       82 +                                                              
+       83 +data class ChannelStats(val min: Int, val max: Int, val mean: 
+          +Float, val median: Int)                                       
+       84 +                                                              
+       85 +fun statsOf(histogram: IntArray): ChannelStats {              
+       86 +    var total = 0L                                            
+       87 +    var sum = 0L                                              
+       88 +    var min = -1                                              
+       89 +    var max = 0                                               
+       90 +    histogram.forEachIndexed { value, count ->                
+       91 +        if (count > 0) {                                      
+       92 +            if (min < 0) min = value                          
+       93 +            max = value                                       
+       94 +            total += count                                    
+       95 +            sum += value.toLong() * count                     
+       96 +        }                                                     
+       97 +    }                                                         
+       98 +    if (total == 0L) return ChannelStats(0, 0, 0f, 0)         
+       99 +    return ChannelStats(min, max, sum.toFloat() / total, perce
+          +ntile(histogram, 0.5f))                                       
+      100 +}                                                             
+      101 +                                                              
+      102 +/** First value at which the running count reaches [fraction] 
+          +of the total. */                                              
+      103 +fun percentile(histogram: IntArray, fraction: Float): Int {   
+      104 +    val target = histogram.sumOf { it.toLong() } * fraction.to
+          +Double()                                                      
+      105 +    var running = 0L                                          
+      106 +    for (i in histogram.indices) {                            
+      107 +        running += histogram[i]                               
+      108 +        if (running >= target) return i                       
+      109 +    }                                                         
+      110 +    return histogram.lastIndex                                
+      111 +}                                                             
+      112 +                                                              
+      113 +/** Broadcast-style false colour, returned as opaque ARGB. */ 
+      114 +fun falseColour(luma: Int): Int {                             
+      115 +    val t = luma / 255f                                       
+      116 +    fun rgb(r: Float, g: Float, b: Float) =                   
+      117 +        (0xFF shl 24) or (r.roundToInt() shl 16) or (g.roundTo
+          +Int() shl 8) or b.roundToInt()                                
+      118 +    return when {                                             
+      119 +        t < 0.15f -> (t / 0.15f).let { rgb(0f, it * 100, 60 + 
+          +it * 195) }                                                   
+      120 +        t < 0.30f -> ((t - 0.15f) / 0.15f).let { rgb(0f, 100 +
+          + it * 155, 255 - it * 200) }                                  
+      121 +        t < 0.50f -> ((t - 0.30f) / 0.20f).let { rgb(it * 255,
+          + 255f, 55 - it * 55) }                                        
+      122 +        t < 0.70f -> ((t - 0.50f) / 0.20f).let { rgb(255f, 255
+          + - it * 165, 0f) }                                            
+      123 +        t < 0.90f -> ((t - 0.70f) / 0.20f).let { rgb(255f, it 
+          +* 90, it * 80) }                                              
+      124 +        else -> ((t - 0.90f) / 0.10f).coerceAtMost(1f).let { r
+          +gb(255f, 90 + it * 165, 80 + it * 175) }                      
+      125 +    }                                                         
+      126 +}                                                             
+      127 +                                                              
+      128 +/** Difference heat map: [t] 0 is green, 1 is red. */         
+      129 +fun heatColour(t: Float): Int {                               
+      130 +    val k = t.coerceIn(0f, 1f)                                
+      131 +    val h = 2f * (1 - k)                                      
+      132 +    val lightness = 0.35f + 0.45f * k                         
+      133 +    val c = 1 - abs(2 * lightness - 1)                        
+      134 +    val x = c * (1 - abs(h % 2 - 1))                          
+      135 +    val m = lightness - c / 2                                 
+      136 +    val r = if (h < 1) c else x                               
+      137 +    val g = if (h < 1) x else c                               
+      138 +    fun byte(v: Float) = ((v + m) * 255).roundToInt().coerceIn
+          +(0, 255)                                                      
+      139 +    return (0xFF shl 24) or (byte(r) shl 16) or (byte(g) shl 8
+          +) or byte(0f)                                                 
+      140 +}                                                             
+      141 +                                                              
+      142 +/** Preview-only rotation (quarter turns, clockwise) and flips
+          +. */                                                          
+      143 +data class Orientation(val quarter: Int = 0, val flipH: Boolea
+          +n = false, val flipV: Boolean = false) {                      
+      144 +    val swapped get() = quarter % 2 == 1                      
+      145 +                                                              
+      146 +    /** Normalised image coordinates to normalised display coo
+          +rdinates. */                                                  
+      147 +    fun toDisplay(u: Float, v: Float): Pair<Float, Float> {   
+      148 +        val x = if (flipH) 1 - u else u                       
+      149 +        val y = if (flipV) 1 - v else v                       
+      150 +        return when (quarter % 4) {                           
+      151 +            1 -> 1 - y to x                                   
+      152 +            2 -> 1 - x to 1 - y                               
+      153 +            3 -> y to 1 - x                                   
+      154 +            else -> x to y                                    
+      155 +        }                                                     
+      156 +    }                                                         
+      157 +                                                              
+      158 +    fun toImage(u: Float, v: Float): Pair<Float, Float> {     
+      159 +        val (x, y) = when (quarter % 4) {                     
+      160 +            1 -> v to 1 - u                                   
+      161 +            2 -> 1 - u to 1 - v                               
+      162 +            3 -> 1 - v to u                                   
+      163 +            else -> u to v                                    
+      164 +        }                                                     
+      165 +        return (if (flipH) 1 - x else x) to (if (flipV) 1 - y 
+          +else y)                                                       
+      166 +    }                                                         
+      167 +}                                                             
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Write(app\src\main\java\com\scopeviewer\Settings.kt)
+  ⎿  Wrote 87 lines to app\src\main\java\com\scopeviewer\Settings.kt
+       1 package com.scopeviewer
+       2 
+       3 import org.json.JSONObject
+       4 
+       5 enum class ScopeKind(val title: String, val aspect: Float) {
+       6     HISTOGRAM("Histogram", 1.6f),
+       7     VECTORSCOPE("Vectorscope", 1f),
+       8     WAVEFORM("Waveform", 1.6f),
+       9     PARADE("RGB Parade", 1.6f),
+      10     RGB_WAVEFORM("RGB Waveform", 1.6f),
+     … +77 lines (ctrl+o to expand)
+
+● Write(app\src\main\java\com\scopeviewer\Density.kt)
+  ⎿  Wrote 182 lines to app\src\main\java\com\scopeviewer\Density.kt
+       1 package com.scopeviewer
+       2 
+       3 import android.graphics.Bitmap
+       4 import android.graphics.Color
+       5 import kotlin.math.abs
+       6 import kotlin.math.min
+       7 import kotlin.math.pow
+       8 
+       9 /** Density bitmaps (empty cells transparent), built off the mai
+         n thread. */
+     … +173 lines (ctrl+o to expand)
+
+● Write(app\src\main\java\com\scopeviewer\Renderers.kt)
+  ⎿  Added 363 lines, removed 150 lines
+        3  import android.graphics.Bitmap
+        4  import android.graphics.BlendMode
+        5  import android.graphics.Canvas
+        6 -import android.graphics.Color                                 
+        6  import android.graphics.DashPathEffect
+        7  import android.graphics.Paint
+        8  import android.graphics.Path
+        9  import android.graphics.RectF
+       10 +import kotlin.math.abs                                        
+       11  import kotlin.math.ln
+       12  import kotlin.math.min
+       13 -import kotlin.math.pow                                        
+       13 
+       15 -enum class ScopeKind(val title: String, val aspect: Float) {  
+       16 -    HISTOGRAM("Histogram", 1.6f),                             
+       17 -    WAVEFORM("Waveform", 1.6f),                               
+       18 -    PARADE("RGB Parade", 1.6f),                               
+       19 -    VECTORSCOPE("Vectorscope", 1f),                           
+       20 -}                                                             
+       14 +data class Zoom(val scale: Float = 1f, val x: Float = 0f, val 
+          +y: Float = 0f)                                                
+       15 
+       22 -data class ViewOptions(val log: Boolean = false, val luma: Boo
+          -lean = false, val ire: Boolean = false)                       
+       16 +/** The selected pixel as it is placed on the scopes. */      
+       17 +data class Marker(                                            
+       18 +    val column: Float, // 0..1 across the image               
+       19 +    val r: Int,                                               
+       20 +    val g: Int,                                               
+       21 +    val b: Int,                                               
+       22 +    val luma: Float,                                          
+       23 +    val full: Boolean, // qualifier: mark every scope         
+       24 +)                                                             
+       25 
+       24 -data class Zoom(val scale: Float = 1f, val x: Float = 0f, val 
+          -y: Float = 0f)                                                
+       26 +/** Everything a scope needs to draw itself, on screen or into
+          + a PNG. */                                                    
+       27 +data class Scene(                                             
+       28 +    val settings: Settings,                                   
+       29 +    val bins: ScopeBins,                                      
+       30 +    val frames: Frames,                                       
+       31 +    val binsB: ScopeBins? = null,                             
+       32 +    val framesB: Frames? = null,                              
+       33 +    val diff: Frames? = null,                                 
+       34 +    val compareMode: CompareMode = CompareMode.OVERLAY,       
+       35 +    val bAlpha: Float = 0.4f,                                 
+       36 +    val diffThreshold: Int = 0,                               
+       37 +    val ghost: Array<IntArray>? = null,                       
+       38 +    val peaks: FloatArray? = null, // 4 x 256 raw counts      
+       39 +    val marker: Marker? = null,                               
+       40 +)                                                             
+       41 
+       26 -/** Density bitmaps, built once per analysis off the main thre
+          -ad. */                                                        
+       27 -class ScopeImages(val bins: ScopeBins) {                      
+       28 -    val waveform: Bitmap = columnsBitmap(listOf(bins.waveOffse
+          -t to intArrayOf(150, 255, 185)))                              
+       29 -    val parade: Bitmap = columnsBitmap(                       
+       30 -        listOf(                                               
+       31 -            bins.paradeOffset(0) to intArrayOf(255, 80, 80),  
+       32 -            bins.paradeOffset(1) to intArrayOf(80, 255, 130), 
+       33 -            bins.paradeOffset(2) to intArrayOf(90, 150, 255), 
+       34 -        ),                                                    
+       35 -    )                                                         
+       36 -    val vectorscope: Bitmap = vectorBitmap()                  
+       42 +private fun stroke(colour: Int, width: Float) = Paint(Paint.AN
+          +TI_ALIAS_FLAG).apply {                                        
+       43 +    color = colour                                            
+       44 +    style = Paint.Style.STROKE                                
+       45 +    strokeWidth = width                                       
+       46 +}                                                             
+       47 
+       38 -    private fun peak(from: Int, length: Int): Int {           
+       39 -        var max = 0                                           
+       40 -        for (i in from until from + length) if (bins.data[i] >
+          - max) max = bins.data[i]                                      
+       41 -        return max                                            
+       42 -    }                                                         
+       48 +private fun fill(colour: Int) = Paint(Paint.ANTI_ALIAS_FLAG).a
+          +pply { color = colour }                                       
+       49 
+       44 -    private fun columnsBitmap(sections: List<Pair<Int, IntArra
+          -y>>): Bitmap {                                                
+       45 -        val columns = bins.columns                            
+       46 -        val width = columns * sections.size                   
+       47 -        val pixels = IntArray(width * 256) { BACKGROUND }     
+       48 -        sections.forEachIndexed { s, (offset, colour) ->      
+       49 -            val max = peak(offset, columns * 256)             
+       50 -            for (col in 0 until columns) for (value in 0 until
+          - 256) {                                                       
+       51 -                val count = bins.data[offset + col * 256 + val
+          -ue]                                                           
+       52 -                if (count == 0) continue                      
+       53 -                val a = min(1f, count * 3f / max).pow(0.7f)   
+       54 -                pixels[(255 - value) * width + s * columns + c
+          -ol] = Color.rgb(                                              
+       55 -                    (colour[0] * a + 8).toInt().coerceAtMost(2
+          -55),                                                          
+       56 -                    (colour[1] * a + 10).toInt().coerceAtMost(
+          -255),                                                         
+       57 -                    (colour[2] * a + 14).toInt().coerceAtMost(
+          -255),                                                         
+       58 -                )                                             
+       59 -            }                                                 
+       60 -        }                                                     
+       61 -        return Bitmap.createBitmap(pixels, width, 256, Bitmap.
+          -Config.ARGB_8888)                                             
+       50 +private fun text(colour: Int, size: Float, align: Paint.Align 
+          += Paint.Align.CENTER) =                                       
+       51 +    Paint(Paint.ANTI_ALIAS_FLAG).apply {                      
+       52 +        color = colour                                        
+       53 +        textSize = size                                       
+       54 +        textAlign = align                                     
+       55 +        isFakeBoldText = true                                 
+       56      }
+       57 
+       64 -    private fun vectorBitmap(): Bitmap {                      
+       65 -        val pixels = IntArray(VEC_SIZE * VEC_SIZE) // transpar
+          -ent where empty                                               
+       66 -        val max = peak(bins.vecOffset, VEC_SIZE * VEC_SIZE)   
+       67 -        for (gy in 0 until VEC_SIZE) for (gx in 0 until VEC_SI
+          -ZE) {                                                         
+       68 -            val count = bins.data[bins.vecOffset + gy * VEC_SI
+          -ZE + gx]                                                      
+       69 -            if (count == 0) continue                          
+       70 -            val a = min(1f, count * 8f / max).pow(0.4f)       
+       71 -            pixels[(VEC_SIZE - 1 - gy) * VEC_SIZE + gx] = Colo
+          -r.rgb(                                                        
+       72 -                (240 * a + 40).toInt().coerceAtMost(255),     
+       73 -                (255 * a + 50).toInt().coerceAtMost(255),     
+       74 -                (245 * a + 45).toInt().coerceAtMost(255),     
+       75 -            )                                                 
+       76 -        }                                                     
+       77 -        return Bitmap.createBitmap(pixels, VEC_SIZE, VEC_SIZE,
+          - Bitmap.Config.ARGB_8888)                                     
+       78 -    }                                                         
+       79 -}                                                             
+       58 +private fun argb(a: Int, r: Int, g: Int, b: Int) = android.gra
+          +phics.Color.argb(a, r, g, b)                                  
+       59 
+       81 -private val BACKGROUND = Color.rgb(7, 8, 11)                  
+       60 +private val CHANNEL = intArrayOf(0xFFFF7878.toInt(), 0xFF96FFB
+          +4.toInt(), 0xFF96B9FF.toInt(), 0xFFFFEB96.toInt())            
+       61 
+       83 -/** Draws one scope. Used for both the screen and PNG export. 
+          -[unit] is one dp in pixels. */                                
+       84 -fun drawScope(                                                
+       85 -    canvas: Canvas,                                           
+       86 -    w: Float,                                                 
+       87 -    h: Float,                                                 
+       88 -    unit: Float,                                              
+       89 -    kind: ScopeKind,                                          
+       90 -    images: ScopeImages,                                      
+       91 -    options: ViewOptions,                                     
+       92 -    zoom: Zoom,                                               
+       93 -) {                                                           
+       94 -    canvas.drawColor(BACKGROUND)                              
+       62 +private fun dashed(colour: Int, width: Float, on: Float, off: 
+          +Float) =                                                      
+       63 +    stroke(colour, width).apply { pathEffect = DashPathEffect(
+          +floatArrayOf(on, off), 0f) }                                  
+       64 +                                                              
+       65 +/** Draws one scope. [unit] is one dp in pixels. */           
+       66 +fun drawScope(canvas: Canvas, w: Float, h: Float, unit: Float,
+          + kind: ScopeKind, scene: Scene, zoom: Zoom) {                 
+       67 +    canvas.drawColor(scene.settings.theme.colour)             
+       68      canvas.save()
+       69      canvas.clipRect(0f, 0f, w, h)
+       97 -    if (kind != ScopeKind.HISTOGRAM) {                        
+       70 +    if (kind == ScopeKind.HISTOGRAM) {                        
+       71 +        drawHistogram(canvas, w, h, unit, scene)              
+       72 +    } else {                                                  
+       73 +        canvas.save()                                         
+       74          canvas.translate(w / 2 + zoom.x, h / 2 + zoom.y)
+       75          canvas.scale(zoom.scale, zoom.scale)
+       76          canvas.translate(-w / 2, -h / 2)
+      101 -    }                                                         
+      102 -    val line = unit / zoom.scale                              
+      103 -    when (kind) {                                             
+      104 -        ScopeKind.HISTOGRAM -> drawHistogram(canvas, w, h, uni
+          -t, images.bins, options)                                      
+      105 -        ScopeKind.WAVEFORM -> {                               
+      106 -            canvas.drawBitmap(images.waveform, null, RectF(0f,
+          - 0f, w, h), Paint(Paint.FILTER_BITMAP_FLAG))                  
+      107 -            drawGrid(canvas, w, h, line)                      
+      108 -            if (options.ire) drawIre(canvas, w, h, unit, line)
+       77 +        val line = unit / zoom.scale                          
+       78 +        if (kind == ScopeKind.VECTORSCOPE) {                  
+       79 +            drawVectorscope(canvas, w, h, unit, line, scene)  
+       80 +        } else {                                              
+       81 +            drawColumns(canvas, w, h, unit, line, kind, scene)
+       82          }
+      110 -        ScopeKind.PARADE -> {                                 
+      111 -            canvas.drawBitmap(images.parade, null, RectF(0f, 0
+          -f, w, h), Paint(Paint.FILTER_BITMAP_FLAG))                    
+      112 -            drawGrid(canvas, w, h, line)                      
+      113 -            val divider = stroke(Color.argb(115, 120, 140, 170
+          -), line * 1.2f)                                               
+      114 -            for (i in 1..2) canvas.drawLine(w * i / 3, 0f, w *
+          - i / 3, h, divider)                                           
+      115 -            listOf("R", "G", "B").forEachIndexed { i, label ->
+      116 -                canvas.drawText(label, w * (2 * i + 1) / 6, 16
+          - * unit, text(PARADE_LABELS[i], 13 * unit))                   
+      117 -            }                                                 
+      118 -        }                                                     
+      119 -        ScopeKind.VECTORSCOPE -> drawVectorscope(canvas, w, h,
+          - unit, line, images.vectorscope)                              
+       83 +        canvas.restore()                                      
+       84      }
+       85 +    drawBadge(canvas, w, unit, scene)                         
+       86      canvas.restore()
+       87  }
+       88 
+      124 -private val PARADE_LABELS = intArrayOf(0xFFFF7878.toInt(), 0xF
+          -F78FFA0.toInt(), 0xFF8CB4FF.toInt())                          
+      125 -                                                              
+      126 -private fun stroke(colour: Int, width: Float) = Paint(Paint.AN
+          -TI_ALIAS_FLAG).apply {                                        
+      127 -    color = colour                                            
+      128 -    style = Paint.Style.STROKE                                
+      129 -    strokeWidth = width                                       
+       89 +private fun drawBadge(canvas: Canvas, w: Float, unit: Float, s
+          +cene: Scene) {                                                
+       90 +    if (scene.binsB == null) return                           
+       91 +    val label = when (scene.compareMode) {                    
+       92 +        CompareMode.OVERLAY -> "A+B"                          
+       93 +        CompareMode.DIFF -> "|A−B|"                           
+       94 +        CompareMode.DIFF_OVERLAY -> "A+DIFF"                  
+       95 +    }                                                         
+       96 +    canvas.drawText(label, w - 4 * unit, 12 * unit, text(0xFF7
+          +8FFFF.toInt(), 10 * unit, Paint.Align.RIGHT))                 
+       97  }
+       98 
+      132 -private fun text(colour: Int, size: Float) = Paint(Paint.ANTI_
+          -ALIAS_FLAG).apply {                                           
+      133 -    color = colour                                            
+      134 -    textSize = size                                           
+      135 -    textAlign = Paint.Align.CENTER                            
+      136 -    isFakeBoldText = true                                     
+       99 +private fun frameFor(frames: Frames, kind: ScopeKind): Bitmap 
+          += when (kind) {                                               
+      100 +    ScopeKind.WAVEFORM -> frames.waveform                     
+      101 +    ScopeKind.PARADE -> frames.parade                         
+      102 +    ScopeKind.RGB_WAVEFORM -> frames.rgbWaveform              
+      103 +    else -> frames.vectorscope                                
+      104  }
+      105 
+      139 -private fun drawGrid(canvas: Canvas, w: Float, h: Float, line:
+          - Float) {                                                     
+      140 -    val paint = stroke(Color.argb(46, 120, 140, 170), line)   
+      141 -    for (i in 1..3) canvas.drawLine(0f, h * i / 4, w, h * i / 
+          -4, paint)                                                     
+      106 +/** Draws A, B or the difference according to the compare mode
+          +. */                                                          
+      107 +private fun drawTrace(canvas: Canvas, rect: RectF, kind: Scope
+          +Kind, scene: Scene) {                                         
+      108 +    val paint = Paint(Paint.FILTER_BITMAP_FLAG)               
+      109 +    val diff = scene.diff                                     
+      110 +    if (diff != null && scene.compareMode == CompareMode.DIFF)
+          + {                                                            
+      111 +        canvas.drawBitmap(frameFor(diff, kind), null, rect, pa
+          +int)                                                          
+      112 +        return                                                
+      113 +    }                                                         
+      114 +    canvas.drawBitmap(frameFor(scene.frames, kind), null, rect
+          +, paint)                                                      
+      115 +    if (diff != null && scene.compareMode == CompareMode.DIFF_
+          +OVERLAY) {                                                    
+      116 +        paint.alpha = 128                                     
+      117 +        canvas.drawBitmap(frameFor(diff, kind), null, rect, pa
+          +int)                                                          
+      118 +    } else if (scene.framesB != null && scene.compareMode == C
+          +ompareMode.OVERLAY) {                                         
+      119 +        paint.alpha = (scene.bAlpha * 255).toInt()            
+      120 +        canvas.drawBitmap(frameFor(scene.framesB, kind), null,
+          + rect, paint)                                                 
+      121 +    }                                                         
+      122  }
+      123 
+      144 -/** SMPTE mapping: 100 IRE = luma 235. */                     
+      145 -private fun drawIre(canvas: Canvas, w: Float, h: Float, unit: 
+          -Float, line: Float) {                                         
+      146 -    val paint = stroke(Color.argb(140, 240, 200, 80), line).ap
+          -ply {                                                         
+      147 -        pathEffect = DashPathEffect(floatArrayOf(4 * line, 3 *
+          - line), 0f)                                                   
+      124 +private fun drawColumns(canvas: Canvas, w: Float, h: Float, un
+          +it: Float, line: Float, kind: ScopeKind, scene: Scene) {      
+      125 +    drawTrace(canvas, RectF(0f, 0f, w, h), kind, scene)       
+      126 +    val grid = stroke(argb(46, 120, 140, 170), line)          
+      127 +    for (i in 1..3) canvas.drawLine(0f, h * i / 4, w, h * i / 
+          +4, grid)                                                      
+      128 +    fun level(v: Float) = h - v / 255f * h                    
+      129 +                                                              
+      130 +    if (kind == ScopeKind.PARADE) {                           
+      131 +        val divider = stroke(argb(115, 120, 140, 170), line * 
+          +1.2f)                                                         
+      132 +        for (i in 1..2) canvas.drawLine(w * i / 3, 0f, w * i /
+          + 3, h, divider)                                               
+      133 +        listOf("R", "G", "B").forEachIndexed { i, label ->    
+      134 +            canvas.drawText(label, w * (2 * i + 1) / 6, 16 * u
+          +nit, text(CHANNEL[i], 13 * unit))                             
+      135 +        }                                                     
+      136      }
+      149 -    for (ire in intArrayOf(0, 10, 20, 40, 60, 80, 100)) {     
+      150 -        val y = h - ire / 100f * 235f / 255f * h              
+      151 -        canvas.drawLine(0f, y, w, y, paint)                   
+      152 -        canvas.drawText("$ire IRE", w - 26 * unit, (y - 2 * un
+          -it).coerceAtLeast(10 * unit), text(paint.color, 9 * unit))    
+      137 +    if (kind == ScopeKind.WAVEFORM && scene.settings.ire) {   
+      138 +        // SMPTE mapping: 100 IRE = luma 235.                 
+      139 +        val colour = argb(140, 240, 200, 80)                  
+      140 +        val paint = dashed(colour, line, 4 * line, 3 * line)  
+      141 +        for (ire in intArrayOf(0, 10, 20, 40, 60, 80, 100)) { 
+      142 +            val y = level(ire / 100f * 235f)                  
+      143 +            canvas.drawLine(0f, y, w, y, paint)               
+      144 +            canvas.drawText("$ire IRE", w - 26 * unit, (y - 2 
+          +* unit).coerceAtLeast(10 * unit), text(colour, 9 * unit))     
+      145 +        }                                                     
+      146      }
+      154 -}                                                             
+      147 +    if (kind == ScopeKind.WAVEFORM && scene.settings.rgbAverag
+          +e) {                                                          
+      148 +        scene.frames.columnAverage.forEachIndexed { channel, a
+          +verage ->                                                     
+      149 +            val path = Path()                                 
+      150 +            average.forEachIndexed { i, value ->              
+      151 +                val x = (i + 0.5f) / average.size * w         
+      152 +                if (i == 0) path.moveTo(x, level(value)) else 
+          +path.lineTo(x, level(value))                                  
+      153 +            }                                                 
+      154 +            canvas.drawPath(path, stroke(CHANNEL[channel] and 
+          +0x00FFFFFF or (0x99 shl 24), 2 * line))                       
+      155 +        }                                                     
+      156 +    }                                                         
+      157 
+      156 -private fun drawHistogram(canvas: Canvas, w: Float, h: Float, 
+          -unit: Float, bins: ScopeBins, options: ViewOptions) {         
+      157 -    drawGrid(canvas, w, h, unit)                              
+      158 -    val channels = if (options.luma) 4 else 3                 
+      159 -    var max = 1                                               
+      160 -    for (i in 0 until channels * 256) if (bins.data[i] > max) 
+          -max = bins.data[i]                                            
+      161 -    fun level(v: Int) = if (options.log) ln(v + 1f) else v.toF
+          -loat()                                                        
+      162 -    val top = level(max)                                      
+      163 -    val colours = intArrayOf(                                 
+      164 -        Color.argb(150, 255, 93, 93),                         
+      165 -        Color.argb(140, 93, 255, 149),                        
+      166 -        Color.argb(150, 106, 160, 255),                       
+      167 -        Color.argb(210, 230, 230, 230),                       
+      168 -    )                                                         
+      169 -    for (c in 0 until channels) {                             
+      170 -        val path = Path()                                     
+      171 -        path.moveTo(0f, h)                                    
+      172 -        for (i in 0 until 256) {                              
+      173 -            path.lineTo(i / 255f * w, h - level(bins.data[c * 
+          -256 + i]) / top * (h - 6 * unit))                             
+      158 +    val marker = scene.marker ?: return                       
+      159 +    val accent = 0xFF78FFC8.toInt()                           
+      160 +    fun cross(x: Float, y: Float, colour: Int) {              
+      161 +        val r = 6 * line                                      
+      162 +        val paint = stroke(colour, 1.5f * line)               
+      163 +        canvas.drawLine(x - r, y, x + r, y, paint)            
+      164 +        canvas.drawLine(x, y - r, x, y + r, paint)            
+      165 +        canvas.drawCircle(x, y, r * 0.6f, paint)              
+      166 +    }                                                         
+      167 +    val x = marker.column * w                                 
+      168 +    val guide = dashed(if (marker.full) argb(150, 120, 255, 20
+          +0) else argb(200, 240, 200, 80), line, 4 * line, 4 * line)    
+      169 +    when (kind) {                                             
+      170 +        ScopeKind.WAVEFORM -> {                               
+      171 +            canvas.drawLine(x, 0f, x, h, guide)               
+      172 +            if (marker.full) {                                
+      173 +                canvas.drawLine(0f, level(marker.luma), w, lev
+          +el(marker.luma), guide)                                       
+      174 +                cross(x, level(marker.luma), accent)          
+      175 +                canvas.drawText("Y${marker.luma.toInt()}", x +
+          + 9 * line, level(marker.luma) - 8 * line, text(accent, 10 * li
+          +ne, Paint.Align.LEFT))                                        
+      176 +            }                                                 
+      177          }
+      175 -        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color
+          - = colours[c] }                                               
+      176 -        if (c < 3) {                                          
+      177 -            path.lineTo(w, h)                                 
+      178 -            path.close()                                      
+      179 -            paint.blendMode = BlendMode.PLUS                  
+      180 -        } else {                                              
+      181 -            paint.style = Paint.Style.STROKE                  
+      182 -            paint.strokeWidth = 1.2f * unit                   
+      178 +        ScopeKind.RGB_WAVEFORM -> {                           
+      179 +            canvas.drawLine(x, 0f, x, h, guide)               
+      180 +            if (marker.full) intArrayOf(marker.r, marker.g, ma
+          +rker.b).forEachIndexed { i, v -> cross(x, level(v.toFloat()), 
+          +CHANNEL[i]) }                                                 
+      181          }
+      184 -        canvas.drawPath(path, paint)                          
+      182 +        ScopeKind.PARADE -> intArrayOf(marker.r, marker.g, mar
+          +ker.b).forEachIndexed { i, v ->                               
+      183 +            val sx = (i + marker.column) * w / 3              
+      184 +            val y = level(v.toFloat())                        
+      185 +            if (marker.full) canvas.drawLine(i * w / 3, y, (i 
+          ++ 1) * w / 3, y, guide)                                       
+      186 +            cross(sx, y, CHANNEL[i])                          
+      187 +        }                                                     
+      188 +        else -> Unit                                          
+      189      }
+      190  }
+      191 
+     ...
+      204  private const val SKIN_Y = 0.792f
+      205 
+      206  /** Same orientation as the web version: the plot is rotated 1
+           80 degrees, so red sits top-left. */
+      203 -private fun drawVectorscope(canvas: Canvas, w: Float, h: Float
+          -, unit: Float, line: Float, image: Bitmap) {                  
+      207 +private fun drawVectorscope(canvas: Canvas, w: Float, h: Float
+          +, unit: Float, line: Float, scene: Scene) {                   
+      208      val cx = w / 2
+      209      val cy = h / 2
+      210      val r = min(w, h) / 2 * 0.92f
+      211      canvas.save()
+      212      canvas.rotate(180f, cx, cy)
+      209 -    canvas.drawBitmap(image, null, RectF(cx - r, cy - r, cx + 
+          -r, cy + r), Paint(Paint.FILTER_BITMAP_FLAG))                  
+      213 +    drawTrace(canvas, RectF(cx - r, cy - r, cx + r, cy + r), S
+          +copeKind.VECTORSCOPE, scene)                                  
+      214 
+      211 -    val ring = stroke(Color.argb(72, 180, 170, 120), line)    
+      215 +    val ring = stroke(argb(72, 180, 170, 120), line)          
+      216      for (i in 1..4) canvas.drawCircle(cx, cy, r * i / 4, ring)
+      217      canvas.drawLine(cx - r, cy, cx + r, cy, ring)
+      218      canvas.drawLine(cx, cy - r, cx, cy + r, ring)
+      215 -    canvas.drawCircle(cx, cy, r * 0.75f, stroke(Color.argb(115
+          -, 240, 200, 80), line * 1.4f))                                
+      216 -                                                              
+      217 -    val skin = stroke(Color.argb(166, 240, 200, 80), line * 1.
+          -5f).apply {                                                   
+      218 -        pathEffect = DashPathEffect(floatArrayOf(4 * line, 3 *
+          - line), 0f)                                                   
+      219 +    canvas.drawCircle(cx, cy, r * 0.75f, stroke(argb(115, 240,
+          + 200, 80), line * 1.4f))                                      
+      220 +    for (deg in 0 until 360 step 15) {                        
+      221 +        val major = deg % 30 == 0                             
+      222 +        canvas.save()                                         
+      223 +        canvas.rotate(deg.toFloat(), cx, cy)                  
+      224 +        canvas.drawLine(                                      
+      225 +            cx + r * 0.97f, cy, cx + r * (if (major) 0.92f els
+          +e 0.942f), cy,                                                
+      226 +            stroke(argb(if (major) 100 else 56, 240, 200, 80),
+          + line),                                                       
+      227 +        )                                                     
+      228 +        canvas.restore()                                      
+      229      }
+      230 +                                                              
+      231 +    val skin = dashed(argb(166, 240, 200, 80), line * 1.5f, 4 
+          +* line, 3 * line)                                             
+      232      for (sign in intArrayOf(1, -1)) {
+      233          canvas.drawLine(
+      234              cx + sign * SKIN_X * r * 0.08f, cy + sign * SKIN_Y
+            * r * 0.08f,
+     ...
+      241          val y = cy - t.cb * r
+      242          canvas.drawRect(x - box, y - box, x + box, y + box, st
+           roke(t.colour, line * 1.6f))
+      243      }
+      244 +    if (scene.settings.gamut) {                               
+      245 +        fun hexagon(scale: Float, paint: Paint) {             
+      246 +            val path = Path()                                 
+      247 +            intArrayOf(0, 5, 1, 3, 2, 4).forEachIndexed { i, i
+          +ndex ->                                                       
+      248 +                val t = TARGETS[index]                        
+      249 +                val x = cx + t.cr * r * scale                 
+      250 +                val y = cy - t.cb * r * scale                 
+      251 +                if (i == 0) path.moveTo(x, y) else path.lineTo
+          +(x, y)                                                        
+      252 +            }                                                 
+      253 +            path.close()                                      
+      254 +            canvas.drawPath(path, paint)                      
+      255 +        }                                                     
+      256 +        hexagon(1f, stroke(argb(178, 0, 255, 255), 1.6f * line
+          +))                                                            
+      257 +        hexagon(1.37f, dashed(argb(140, 255, 255, 255), 1.3f *
+          + line, 5 * line, 3 * line))                                   
+      258 +    }                                                         
+      259      canvas.restore()
+      260 
+      261      // Labels are drawn unrotated so they stay upright.
+      262      for (t in TARGETS) {
+      236 -        canvas.drawText(t.label, cx - t.cr * r * 0.86f, cy + t
+          -.cb * r * 0.86f + 4 * line, text(t.colour, 11 * unit * line / 
+          -unit))                                                        
+      263 +        canvas.drawText(t.label, cx - t.cr * r * 0.86f, cy + t
+          +.cb * r * 0.86f + 4 * line, text(t.colour, 11 * line))        
+      264      }
+      265 +    if (scene.settings.gamut) {                               
+      266 +        canvas.drawText("Rec.709 / Rec.2020", cx, h - 4 * unit
+          +, text(0xFF00FFFF.toInt(), 9 * line))                         
+      267 +    }                                                         
+      268 +    val marker = scene.marker ?: return                       
+      269 +    val red = marker.r.toFloat()                              
+      270 +    val green = marker.g.toFloat()                            
+      271 +    val blue = marker.b.toFloat()                             
+      272 +    val cb = (-0.168736f * red - 0.331264f * green + 0.5f * bl
+          +ue) / 128f                                                    
+      273 +    val cr = (0.5f * red - 0.418688f * green - 0.081312f * blu
+          +e) / 128f                                                     
+      274 +    val x = cx - cr * r                                       
+      275 +    val y = cy + cb * r                                       
+      276 +    val accent = if (marker.full) 0xFF78FFC8.toInt() else 0xFF
+          +F0C850.toInt()                                                
+      277 +    canvas.drawLine(cx, cy, x, y, dashed(accent, line, 3 * lin
+          +e, 3 * line))                                                 
+      278 +    canvas.drawCircle(x, y, 8 * line, stroke(accent, 1.6f * li
+          +ne))                                                          
+      279 +    canvas.drawCircle(x, y, 2 * line, fill(accent))           
+      280 +    if (marker.full) {                                        
+      281 +        val hex = "#%02X%02X%02X".format(marker.r, marker.g, m
+          +arker.b)                                                      
+      282 +        canvas.drawText(hex, x + 11 * line, y - 8 * line, text
+          +(accent, 10 * line, Paint.Align.LEFT))                        
+      283 +    }                                                         
+      284  }
+      285 +                                                              
+      286 +private fun drawHistogram(canvas: Canvas, w: Float, h: Float, 
+          +unit: Float, scene: Scene) {                                  
+      287 +    val s = scene.settings                                    
+      288 +    val data = scene.bins.data                                
+      289 +    val b = scene.binsB                                       
+      290 +    val grid = stroke(argb(36, 120, 140, 170), unit)          
+      291 +    for (i in 1..3) canvas.drawLine(0f, h * i / 4, w, h * i / 
+          +4, grid)                                                      
+      292 +    for (i in 1..7) canvas.drawLine(w * i / 8, 0f, w * i / 8, 
+          +h, grid)                                                      
+      293 +    fun level(v: Float) = if (s.log) ln(v + 1f) else v        
+      294 +    fun x(i: Int) = i / 255f * w                              
+      295 +                                                              
+      296 +    fun curve(values: (Int) -> Float, top: Float, paint: Paint
+          +, close: Boolean, left: Float = 0f, width: Float = w) {       
+      297 +        val path = Path()                                     
+      298 +        for (i in 0 until 256) {                              
+      299 +            val px = left + i / 255f * width                  
+      300 +            val py = h - level(values(i)) / top * (h - 6 * uni
+          +t)                                                            
+      301 +            if (i == 0) {                                     
+      302 +                if (close) {                                  
+      303 +                    path.moveTo(px, h)                        
+      304 +                    path.lineTo(px, py)                       
+      305 +                } else {                                      
+      306 +                    path.moveTo(px, py)                       
+      307 +                }                                             
+      308 +            } else {                                          
+      309 +                path.lineTo(px, py)                           
+      310 +            }                                                 
+      311 +        }                                                     
+      312 +        if (close) {                                          
+      313 +            path.lineTo(left + width, h)                      
+      314 +            path.close()                                      
+      315 +        }                                                     
+      316 +        canvas.drawPath(path, paint)                          
+      317 +    }                                                         
+      318 +                                                              
+      319 +    val diffMode = b != null && scene.compareMode != CompareMo
+          +de.OVERLAY                                                    
+      320 +    if (!(diffMode && scene.compareMode == CompareMode.DIFF)) 
+          +{                                                             
+      321 +        val channels = if (s.luma) 4 else 3                   
+      322 +        var max = 1                                           
+      323 +        for (i in 0 until channels * 256) if (data[i] > max) m
+          +ax = data[i]                                                  
+      324 +        if (b != null && !diffMode) for (i in 0 until 768) if 
+          +(b.data[i] > max) max = b.data[i]                             
+      325 +        val top = level(max.toFloat())                        
+      326 +        val fills = intArrayOf(argb(140, 255, 93, 93), argb(12
+          +8, 93, 255, 149), argb(140, 106, 160, 255), argb(46, 255, 255,
+          + 255))                                                        
+      327 +        val edges = intArrayOf(0xF2FF7878.toInt(), 0xF28CFFB4.
+          +toInt(), 0xF28CB4FF.toInt(), 0xD9FFFFFF.toInt())              
+      328 +                                                              
+      329 +        if (s.histParade) {                                   
+      330 +            val gap = 6 * unit                                
+      331 +            val section = (w - gap * 2) / 3                   
+      332 +            for (c in 0 until 3) {                            
+      333 +                val left = c * (section + gap)                
+      334 +                curve({ data[c * 256 + it].toFloat() }, top, f
+          +ill(fills[c]), true, left, section)                           
+      335 +                curve({ data[c * 256 + it].toFloat() }, top, s
+          +troke(edges[c], 1.2f * unit), false, left, section)           
+      336 +                canvas.drawText("RGB"[c].toString(), left + se
+          +ction / 2, 14 * unit, text(edges[c], 11 * unit))              
+      337 +            }                                                 
+      338 +        } else {                                              
+      339 +            scene.ghost?.let { ghost ->                       
+      340 +                for (c in 0 until channels) {                 
+      341 +                    curve({ ghost[c][it].toFloat() }, top, das
+          +hed(edges[c] and 0x00FFFFFF or (0x66 shl 24), unit, 3 * unit, 
+          +3 * unit), false)                                             
+      342 +                }                                             
+      343 +                canvas.drawText("SNAPSHOT", w - 44 * unit, 24 
+          +* unit, text(0xB3F0B429.toInt(), 9 * unit))                   
+      344 +            }                                                 
+      345 +            for (c in 0 until channels) {                     
+      346 +                val paint = fill(fills[c]).apply { blendMode =
+          + BlendMode.PLUS }                                             
+      347 +                curve({ data[c * 256 + it].toFloat() }, top, p
+          +aint, true)                                                   
+      348 +                curve({ data[c * 256 + it].toFloat() }, top, s
+          +troke(edges[c], 1.2f * unit), false)                          
+      349 +            }                                                 
+      350 +            if (b != null && !diffMode) {                     
+      351 +                for (c in 0 until 3) {                        
+      352 +                    val colour = edges[c] and 0x00FFFFFF or ((
+          +scene.bAlpha * 255).toInt() shl 24)                           
+      353 +                    curve({ b.data[c * 256 + it].toFloat() }, 
+          +top, dashed(colour, 1.6f * unit, 4 * unit, 3 * unit), false)  
+      354 +                }                                             
+      355 +            }                                                 
+      356 +            if (s.peak) {                                     
+      357 +                for (c in 0 until channels) {                 
+      358 +                    val paint = fill(edges[c])                
+      359 +                    for (i in 0 until 256) {                  
+      360 +                        val value = scene.peaks?.get(c * 256 +
+          + i) ?: data[c * 256 + i].toFloat()                            
+      361 +                        if (value <= 0f) continue             
+      362 +                        val y = h - min(1f, level(value) / top
+          +) * (h - 6 * unit)                                            
+      363 +                        canvas.drawRect(x(i) - unit, y - unit,
+          + x(i) + unit, y + unit, paint)                                
+      364 +                    }                                         
+      365 +                }                                             
+      366 +            }                                                 
+      367 +        }                                                     
+      368 +    }                                                         
+      369 +                                                              
+      370 +    if (diffMode && b != null) {                              
+      371 +        val diff = FloatArray(768) { abs(data[it] - b.data[it]
+          +).toFloat() }                                                 
+      372 +        var max = 1f                                          
+      373 +        for (v in diff) if (v > max) max = v                  
+      374 +        val top = level(max)                                  
+      375 +        val bar = w / 256                                     
+      376 +        for (i in diff.indices) {                             
+      377 +            val v = diff[i]                                   
+      378 +            if (v <= scene.diffThreshold) continue            
+      379 +            val paint = fill(heatColour(v / max)).apply {     
+      380 +                blendMode = BlendMode.PLUS                    
+      381 +                alpha = if (scene.compareMode == CompareMode.D
+          +IFF) 150 else 75                                              
+      382 +            }                                                 
+      383 +            val left = (i % 256) * bar                        
+      384 +            canvas.drawRect(left, h - level(v) / top * (h - 6 
+          +* unit), left + bar + 1, h, paint)                            
+      385 +        }                                                     
+      386 +    }                                                         
+      387 +                                                              
+      388 +    if (s.cdf) {                                              
+      389 +        for (c in 0 until 4) {                                
+      390 +            val running = LongArray(256)                      
+      391 +            var sum = 0L                                      
+      392 +            for (i in 0 until 256) {                          
+      393 +                sum += data[c * 256 + i]                      
+      394 +                running[i] = sum                              
+      395 +            }                                                 
+      396 +            val total = sum.coerceAtLeast(1).toFloat()        
+      397 +            val colour = intArrayOf(0xE6FF7878.toInt(), 0xE68C
+          +FFB4.toInt(), 0xE68CB4FF.toInt(), 0xBFFFFFFF.toInt())[c]      
+      398 +            val path = Path()                                 
+      399 +            for (i in 0 until 256) {                          
+      400 +                val y = h - running[i] / total * (h - 6 * unit
+          +)                                                             
+      401 +                if (i == 0) path.moveTo(x(i), y) else path.lin
+          +eTo(x(i), y)                                                  
+      402 +            }                                                 
+      403 +            canvas.drawPath(path, stroke(colour, 1.2f * unit))
+      404 +            path.lineTo(w, h)                                 
+      405 +            path.lineTo(0f, h)                                
+      406 +            path.close()                                      
+      407 +            canvas.drawPath(path, fill(colour and 0x00FFFFFF o
+          +r (0x33 shl 24)))                                             
+      408 +        }                                                     
+      409 +        canvas.drawText("CDF", 4 * unit, 48 * unit, text(0xB3F
+          +FFFFF.toInt(), 9 * unit, Paint.Align.LEFT))                   
+      410 +    }                                                         
+      411 +                                                              
+      412 +    if (s.zones) {                                            
+      413 +        intArrayOf(0, 26, 51, 77, 102, 128, 153, 179, 204, 230
+          +, 255).forEachIndexed { zone, value ->                        
+      414 +            val colour = when (zone) {                        
+      415 +                5 -> 0xCCF0B429.toInt()                       
+      416 +                0, 10 -> 0x99FF5050.toInt()                   
+      417 +                else -> 0x66B4C8E6                            
+      418 +            }                                                 
+      419 +            val paint = if (zone == 5) stroke(colour, 1.4f * u
+          +nit) else dashed(colour, unit, 3 * unit, 3 * unit)            
+      420 +            canvas.drawLine(x(value), 0f, x(value), h, paint) 
+      421 +            val at = x(value).coerceIn(5 * unit, w - 5 * unit)
+      422 +            canvas.drawText(zone.toString(), at, h - 3 * unit,
+          + text(colour or (0xFF shl 24), 9 * unit))                     
+      423 +        }                                                     
+      424 +    }                                                         
+      425 +    if (s.percentiles) {                                      
+      426 +        val luma = scene.bins.histogram(3)                    
+      427 +        val colours = intArrayOf(0xD974DFFF.toInt(), 0xF2B874F
+          +F.toInt(), 0xD9FFB45A.toInt())                                
+      428 +        floatArrayOf(0.25f, 0.5f, 0.75f).forEachIndexed { i, f
+          +raction ->                                                    
+      429 +            val value = percentile(luma, fraction)            
+      430 +            canvas.drawLine(x(value), 0f, x(value), h, dashed(
+          +colours[i], 1.4f * unit, 4 * unit, 3 * unit))                 
+      431 +            val at = x(value).coerceIn(20 * unit, w - 20 * uni
+          +t)                                                            
+      432 +            canvas.drawText("p${(fraction * 100).toInt()}=$val
+          +ue", at, (12 + 11 * i) * unit, text(colours[i], 9 * unit))    
+      433 +        }                                                     
+      434 +    }                                                         
+      435 +                                                              
+      436 +    scene.marker?.let { m ->                                  
+      437 +        val values = mutableListOf(m.r.toFloat(), m.g.toFloat(
+          +), m.b.toFloat())                                             
+      438 +        if (s.luma) values += m.luma                          
+      439 +        if (m.full) values.forEachIndexed { i, v ->           
+      440 +            val px = v / 255f * w                             
+      441 +            canvas.drawLine(px, 0f, px, h, stroke(CHANNEL[i], 
+          +1.5f * unit))                                                 
+      442 +        }                                                     
+      443 +    }                                                         
+      444 +                                                              
+      445 +    val axis = text(0x9996A5BE.toInt(), 10 * unit, Paint.Align
+          +.LEFT)                                                        
+      446 +    canvas.drawText(if (s.log) "log" else "lin", 4 * unit, 12 
+          +* unit, axis)                                                 
+      447 +    if (!s.zones) {                                           
+      448 +        canvas.drawText("0", 4 * unit, h - 4 * unit, axis)    
+      449 +        canvas.drawText("255", w - 22 * unit, h - 4 * unit, ax
+          +is)                                                           
+      450 +    }                                                         
+      451 +}                                                             
+
+● Write(app\src\main\java\com\scopeviewer\Storage.kt)
+  ⎿  Wrote 122 lines to app\src\main\java\com\scopeviewer\Storage.kt
+       1 package com.scopeviewer
+       2 
+       3 import android.content.ContentResolver
+       4 import android.content.ContentValues
+       5 import android.content.Context
+       6 import android.graphics.Bitmap
+       7 import android.graphics.Canvas
+       8 import android.graphics.Paint
+       9 import android.media.ExifInterface
+      10 import android.net.Uri
+     … +112 lines (ctrl+o to expand)
+
+● Write(app\src\main\java\com\scopeviewer\ScopeViewModel.kt)  ⎿  Added 321 lines, removed 62 lines
+       1  package com.scopeviewer
+       2 
+       3  import android.app.Application
+       4 -import android.content.ContentValues                           
+       4  import android.graphics.Bitmap
+       6 -import android.graphics.Canvas                                 
+       5  import android.graphics.ColorSpace
+       6  import android.graphics.ImageDecoder
+       7 +import android.graphics.Matrix                                 
+       8  import android.net.Uri
+      10 -import android.os.Environment                                  
+      11 -import android.provider.MediaStore                             
+       9  import android.widget.Toast
+      10  import androidx.compose.runtime.getValue
+      11 +import androidx.compose.runtime.mutableStateListOf             
+      12  import androidx.compose.runtime.mutableStateOf
+      13  import androidx.compose.runtime.setValue
+      14  import androidx.lifecycle.AndroidViewModel
+     ...
+       17  import kotlin.math.max
+       18  import kotlin.math.roundToInt
+       19  import kotlinx.coroutines.Dispatchers
+       20 +import kotlinx.coroutines.Job                                 
+       21  import kotlinx.coroutines.asCoroutineDispatcher
+       22  import kotlinx.coroutines.launch
+       23 +import kotlinx.coroutines.sync.Mutex                          
+       24 +import kotlinx.coroutines.sync.withLock                       
+       25  import kotlinx.coroutines.withContext
+       26 
+       27  private const val MAX_ANALYSIS_SIDE = 8192
+       28  private const val MAX_PREVIEW_SIDE = 1600
+       29 
+       30 +/** A selected pixel, in analysis-image coordinates. */       
+       31 +data class Pixel(val x: Int, val y: Int, val argb: Int) {     
+       32 +    val r get() = argb shr 16 and 255                         
+       33 +    val g get() = argb shr 8 and 255                          
+       34 +    val b get() = argb and 255                                
+       35 +    val hex get() = "#%02X%02X%02X".format(r, g, b)           
+       36 +}                                                             
+       37 +                                                              
+       38 +private class Decoded(val bitmap: Bitmap, val originalWidth: I
+          +nt, val originalHeight: Int)                                  
+       39 +                                                              
+       40  class ScopeViewModel(app: Application) : AndroidViewModel(app)
+            {
+       41 +    private val store = Store(app)                            
+       42 +                                                              
+       43 +    var settings by mutableStateOf(store.load())              
+       44 +        private set                                           
+       45 +    var presets by mutableStateOf(store.presets())            
+       46 +        private set                                           
+       47 +                                                              
+       48      var preview by mutableStateOf<Bitmap?>(null)
+       49          private set
+       32 -    var images by mutableStateOf<ScopeImages?>(null)          
+       50 +    var shown by mutableStateOf<Bitmap?>(null) // preview afte
+          +r rotate/flip                                                 
+       51          private set
+       34 -    var info by mutableStateOf("")                            
+       52 +    var overlay by mutableStateOf<Bitmap?>(null) // false colo
+          +ur / zebra, same size as shown                                
+       53          private set
+       54 +    var orientation by mutableStateOf(Orientation())          
+       55 +        private set                                           
+       56 +    var previewZoom by mutableStateOf(Zoom())                 
+       57 +                                                              
+       58 +    var scene by mutableStateOf<Scene?>(null)                 
+       59 +        private set                                           
+       60 +    var file by mutableStateOf<FileInfo?>(null)               
+       61 +        private set                                           
+       62 +    var size by mutableStateOf(0 to 0) // original            
+       63 +        private set                                           
+       64 +    var analysed by mutableStateOf(0 to 0)                    
+       65 +        private set                                           
+       66 +    var nameB by mutableStateOf<String?>(null)                
+       67 +        private set                                           
+       68 +                                                              
+       69      var error by mutableStateOf<String?>(null)
+       70          private set
+       71      var busy by mutableStateOf(false)
+       72          private set
+       40 -    var preset by mutableStateOf(LumaPreset.REC709)           
+       73 +                                                              
+       74 +    var pixel by mutableStateOf<Pixel?>(null)                 
+       75          private set
+       42 -    var options by mutableStateOf(ViewOptions())              
+       76 +    var qualifier by mutableStateOf(false)                    
+       77 +        private set                                           
+       78 +    val pins = mutableStateListOf<Pixel>()                    
+       79 
+       80 +    var compareMode by mutableStateOf(CompareMode.OVERLAY)    
+       81 +        private set                                           
+       82 +    var bAlpha by mutableStateOf(0.4f)                        
+       83 +        private set                                           
+       84 +    var diffThreshold by mutableStateOf(0)                    
+       85 +        private set                                           
+       86 +    var ghost by mutableStateOf<Array<IntArray>?>(null)       
+       87 +        private set                                           
+       88 +                                                              
+       89 +    private var full: Bitmap? = null                          
+       90 +    private var binsA: ScopeBins? = null                      
+       91 +    private var binsB: ScopeBins? = null                      
+       92 +                                                              
+       93      private val glExecutor = Executors.newSingleThreadExecutor
+           ()
+       94      private val gl = glExecutor.asCoroutineDispatcher()
+       95      private var engine: ScopeEngine? = null // touched only on
+            the GL thread
+       96 +    private var renderJob: Job? = null                        
+       97 +    private var overlayJob: Job? = null                       
+       98 +    private val renderLock = Mutex()                          
+       99 
+      100      private fun engine() = engine ?: ScopeEngine().also { engi
+           ne = it }
+      101 
+       50 -    fun load(uri: Uri) = work {                               
+       51 -        val maxSide = withContext(gl) { minOf(engine().maxText
+          -ureSize, MAX_ANALYSIS_SIDE) }                                 
+       52 -        var original = ""                                     
+       53 -        val full = withContext(Dispatchers.IO) {              
+       54 -            val source = ImageDecoder.createSource(getApplicat
+          -ion<Application>().contentResolver, uri)                      
+       55 -            ImageDecoder.decodeBitmap(source) { decoder, heade
+          -r, _ ->                                                       
+       56 -                decoder.allocator = ImageDecoder.ALLOCATOR_SOF
+          -TWARE                                                         
+       57 -                decoder.setTargetColorSpace(ColorSpace.get(Col
+          -orSpace.Named.SRGB))                                          
+       58 -                val w = header.size.width                     
+       59 -                val h = header.size.height                    
+       60 -                original = "$w×$h"                            
+       61 -                val long = max(w, h)                          
+       62 -                if (long > maxSide) {                         
+       63 -                    val scale = maxSide.toFloat() / long      
+       64 -                    decoder.setTargetSize(max(1, (w * scale).t
+          -oInt()), max(1, (h * scale).toInt()))                         
+       65 -                }                                             
+       66 -            }.let {                                           
+       67 -                if (it.config == Bitmap.Config.ARGB_8888) it  
+       68 -                else it.copy(Bitmap.Config.ARGB_8888, false).a
+          -lso { _ -> it.recycle() }                                     
+      102 +    private fun toast(message: String) = Toast.makeText(getApp
+          +lication(), message, Toast.LENGTH_SHORT).show()               
+      103 +                                                              
+      104 +    private suspend fun decode(uri: Uri, maxSide: Int): Decode
+          +d = withContext(Dispatchers.IO) {                             
+      105 +        var width = 0                                         
+      106 +        var height = 0                                        
+      107 +        val source = ImageDecoder.createSource(getApplication<
+          +Application>().contentResolver, uri)                          
+      108 +        val bitmap = ImageDecoder.decodeBitmap(source) { decod
+          +er, header, _ ->                                              
+      109 +            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWAR
+          +E                                                             
+      110 +            decoder.setTargetColorSpace(ColorSpace.get(ColorSp
+          +ace.Named.SRGB))                                              
+      111 +            width = header.size.width                         
+      112 +            height = header.size.height                       
+      113 +            val long = max(width, height)                     
+      114 +            if (long > maxSide) {                             
+      115 +                val scale = maxSide.toFloat() / long          
+      116 +                decoder.setTargetSize(max(1, (width * scale).t
+          +oInt()), max(1, (height * scale).toInt()))                    
+      117              }
+      118          }
+      119 +        val converted = if (bitmap.config == Bitmap.Config.ARG
+          +B_8888) {                                                     
+      120 +            bitmap                                            
+      121 +        } else {                                              
+      122 +            bitmap.copy(Bitmap.Config.ARGB_8888, false).also {
+          + bitmap.recycle() }                                           
+      123 +        }                                                     
+      124 +        Decoded(converted, width, height)                     
+      125 +    }                                                         
+      126 +                                                              
+      127 +    fun load(uri: Uri) = work {                               
+      128 +        val maxSide = withContext(gl) { minOf(engine().maxText
+          +ureSize, MAX_ANALYSIS_SIDE) }                                 
+      129 +        val image = decode(uri, maxSide)                      
+      130 +        val info = withContext(Dispatchers.IO) { readFileInfo(
+          +getApplication<Application>().contentResolver, uri) }         
+      131          val small = withContext(Dispatchers.Default) {
+       72 -            val scale = minOf(1f, MAX_PREVIEW_SIDE.toFloat() /
+          - max(full.width, full.height))                                
+      132 +            val bitmap = image.bitmap                         
+      133 +            val scale = minOf(1f, MAX_PREVIEW_SIDE.toFloat() /
+          + max(bitmap.width, bitmap.height))                            
+      134              Bitmap.createScaledBitmap(
+       74 -                full,                                         
+       75 -                max(1, (full.width * scale).roundToInt()),    
+       76 -                max(1, (full.height * scale).roundToInt()),   
+      135 +                bitmap,                                       
+      136 +                max(1, (bitmap.width * scale).roundToInt()),  
+      137 +                max(1, (bitmap.height * scale).roundToInt()), 
+      138                  true,
+      139              )
+      140          }
+       80 -        val analysed = "${full.width}×${full.height}"         
+      141 +        val preset = settings.preset                          
+      142          val bins = withContext(gl) {
+       82 -            engine().upload(full)                             
+       83 -            if (small !== full) full.recycle()                
+       84 -            engine().compute(preset)                          
+      143 +            val e = engine()                                  
+      144 +            e.release(1)                                      
+      145 +            e.upload(image.bitmap)                            
+      146 +            e.compute(preset)                                 
+      147          }
+       86 -        images = withContext(Dispatchers.Default) { ScopeImage
+          -s(bins) }                                                     
+      148 +        val old = full                                        
+      149 +        full = image.bitmap                                   
+      150 +        if (old != null && old !== preview) old.recycle()     
+      151 +        binsA = bins                                          
+      152 +        binsB = null                                          
+      153 +        nameB = null                                          
+      154 +        pixel = null                                          
+      155 +        pins.clear()                                          
+      156 +        ghost = null                                          
+      157 +        orientation = Orientation()                           
+      158 +        previewZoom = Zoom()                                  
+      159          preview = small
+       88 -        info = if (analysed == original) original else "$origi
+          -nal (analysed at $analysed)"                                  
+      160 +        file = info                                           
+      161 +        size = image.originalWidth to image.originalHeight    
+      162 +        analysed = image.bitmap.width to image.bitmap.height  
+      163 +        refreshPreview()                                      
+      164 +        render()                                              
+      165      }
+      166 
+       91 -    fun select(next: LumaPreset) {                            
+       92 -        if (next == preset || busy) return                    
+       93 -        preset = next                                         
+       94 -        if (images == null) return                            
+      167 +    fun loadB(uri: Uri) {                                     
+      168 +        val a = full ?: return                                
+      169          work {
+       96 -            val bins = withContext(gl) { engine().compute(next
+          -) }                                                           
+       97 -            images = withContext(Dispatchers.Default) { ScopeI
+          -mages(bins) }                                                 
+      170 +            val image = decode(uri, max(a.width, a.height))   
+      171 +            val info = withContext(Dispatchers.IO) { readFileI
+          +nfo(getApplication<Application>().contentResolver, uri) }     
+      172 +            val preset = settings.preset                      
+      173 +            binsB = withContext(gl) {                         
+      174 +                engine().upload(image.bitmap, 1)              
+      175 +                image.bitmap.recycle()                        
+      176 +                engine().compute(preset, 1)                   
+      177 +            }                                                 
+      178 +            nameB = info.name                                 
+      179 +            render()                                          
+      180          }
+      181      }
+      182 
+      101 -    fun export(kind: ScopeKind) {                             
+      102 -        val current = images ?: return                        
+      103 -        val view = options                                    
+      104 -        work {                                                
+      105 -            withContext(Dispatchers.IO) { save(kind, current, 
+          -view) }                                                       
+      106 -            Toast.makeText(getApplication(), "Saved to Picture
+          -s/ScopeViewer", Toast.LENGTH_SHORT).show()                    
+      183 +    fun clearB() {                                            
+      184 +        if (busy) return                                      
+      185 +        binsB = null                                          
+      186 +        nameB = null                                          
+      187 +        viewModelScope.launch(gl) { engine?.release(1) }      
+      188 +        render()                                              
+      189 +    }                                                         
+      190 +                                                              
+      191 +    fun update(next: Settings) {                              
+      192 +        val old = settings                                    
+      193 +        // The luma preset needs a GPU pass, which cannot star
+          +t while another one runs.                                     
+      194 +        if (next.preset != old.preset && busy) return         
+      195 +        settings = next                                       
+      196 +        store.save(next)                                      
+      197 +        if (next.preset != old.preset && binsA != null) {     
+      198 +            work {                                            
+      199 +                val (a, b) = withContext(gl) {                
+      200 +                    engine().compute(next.preset) to binsB?.le
+          +t { engine().compute(next.preset, 1) }                        
+      201 +                }                                             
+      202 +                binsA = a                                     
+      203 +                binsB = b                                     
+      204 +                render()                                      
+      205 +                refreshPreview()                              
+      206 +            }                                                 
+      207 +            return                                            
+      208          }
+      209 +        if (next.waveMode != old.waveMode || next.colourTrace 
+          +!= old.colourTrace) {                                         
+      210 +            render()                                          
+      211 +        } else {                                              
+      212 +            scene = scene?.copy(settings = next)              
+      213 +        }                                                     
+      214 +        if (next.previewFalseColour != old.previewFalseColour 
+          +|| next.zebra != old.zebra) refreshPreview()                  
+      215      }
+      216 
+      110 -    private fun save(kind: ScopeKind, images: ScopeImages, opt
+          -ions: ViewOptions) {                                          
+      111 -        val width = 1600                                      
+      112 -        val height = (width / kind.aspect).toInt()            
+      113 -        val bitmap = Bitmap.createBitmap(width, height, Bitmap
+          -.Config.ARGB_8888)                                            
+      114 -        drawScope(Canvas(bitmap), width.toFloat(), height.toFl
+          -oat(), width / 400f, kind, images, options, Zoom())           
+      115 -        val resolver = getApplication<Application>().contentRe
+          -solver                                                        
+      116 -        val values = ContentValues().apply {                  
+      117 -            put(MediaStore.Images.Media.DISPLAY_NAME, "scope-$
+          -{kind.name.lowercase()}-${System.currentTimeMillis()}.png")   
+      118 -            put(MediaStore.Images.Media.MIME_TYPE, "image/png"
+          -)                                                             
+      119 -            put(MediaStore.Images.Media.RELATIVE_PATH, "${Envi
+          -ronment.DIRECTORY_PICTURES}/ScopeViewer")                     
+      217 +    fun setCompare(mode: CompareMode = compareMode, alpha: Flo
+          +at = bAlpha, threshold: Int = diffThreshold) {                
+      218 +        val rebuild = mode != compareMode || threshold != diff
+          +Threshold                                                     
+      219 +        compareMode = mode                                    
+      220 +        bAlpha = alpha                                        
+      221 +        diffThreshold = threshold                             
+      222 +        if (rebuild) render() else scene = scene?.copy(bAlpha 
+          += alpha)                                                      
+      223 +    }                                                         
+      224 +                                                              
+      225 +    /** Rebuilds the density bitmaps. A newer request replaces
+          + a pending one. */                                            
+      226 +    private fun render() {                                    
+      227 +        renderJob?.cancel()                                   
+      228 +        renderJob = viewModelScope.launch {                   
+      229 +            val a = binsA ?: return@launch                    
+      230 +            val b = binsB                                     
+      231 +            val s = settings                                  
+      232 +            val mode = compareMode                            
+      233 +            val threshold = diffThreshold                     
+      234 +            val built = renderLock.withLock {                 
+      235 +                withContext(Dispatchers.Default) {            
+      236 +                    Scene(                                    
+      237 +                        settings = s,                         
+      238 +                        bins = a,                             
+      239 +                        frames = buildFrames(a, s.waveMode, s.
+          +colourTrace),                                                 
+      240 +                        binsB = b,                            
+      241 +                        framesB = b?.let { buildFrames(it, s.w
+          +aveMode, s.colourTrace) },                                    
+      242 +                        diff = if (b != null && mode != Compar
+          +eMode.OVERLAY) buildDiffFrames(a, b, threshold) else null,    
+      243 +                        compareMode = mode,                   
+      244 +                        diffThreshold = threshold,            
+      245 +                    )                                         
+      246 +                }                                             
+      247 +            }                                                 
+      248 +            scene = built.copy(settings = settings, bAlpha = b
+          +Alpha, ghost = ghost)                                         
+      249          }
+      121 -        val uri = checkNotNull(resolver.insert(MediaStore.Imag
+          -es.Media.EXTERNAL_CONTENT_URI, values))                       
+      122 -        checkNotNull(resolver.openOutputStream(uri)).use {    
+      123 -            check(bitmap.compress(Bitmap.CompressFormat.PNG, 1
+          -00, it)) { "PNG encoding failed" }                            
+      250 +    }                                                         
+      251 +                                                              
+      252 +    // ---- preview ----                                      
+      253 +                                                              
+      254 +    fun rotate() = orient(orientation.copy(quarter = (orientat
+          +ion.quarter + 1) % 4))                                        
+      255 +                                                              
+      256 +    fun flip(horizontal: Boolean) {                           
+      257 +        // Flips apply in screen space, so they swap axes when
+          + the image is turned.                                         
+      258 +        val h = horizontal != orientation.swapped             
+      259 +        orient(orientation.copy(flipH = orientation.flipH != h
+          +, flipV = orientation.flipV != !h))                           
+      260 +    }                                                         
+      261 +                                                              
+      262 +    private fun orient(next: Orientation) {                   
+      263 +        orientation = next                                    
+      264 +        previewZoom = Zoom()                                  
+      265 +        refreshPreview()                                      
+      266 +    }                                                         
+      267 +                                                              
+      268 +    private fun refreshPreview() {                            
+      269 +        overlayJob?.cancel()                                  
+      270 +        val source = preview ?: return                        
+      271 +        val o = orientation                                   
+      272 +        val s = settings                                      
+      273 +        overlayJob = viewModelScope.launch {                  
+      274 +            val (turned, marks) = withContext(Dispatchers.Defa
+          +ult) {                                                        
+      275 +                val matrix = Matrix().apply {                 
+      276 +                    postScale(if (o.flipH) -1f else 1f, if (o.
+          +flipV) -1f else 1f)                                           
+      277 +                    postRotate(90f * o.quarter)               
+      278 +                }                                             
+      279 +                val turned = Bitmap.createBitmap(source, 0, 0,
+          + source.width, source.height, matrix, true)                   
+      280 +                turned to if (s.previewFalseColour || s.zebra)
+          + marks(turned, s) else null                                   
+      281 +            }                                                 
+      282 +            shown = turned                                    
+      283 +            overlay = marks                                   
+      284          }
+      285      }
+      286 
+      287 +    private fun marks(image: Bitmap, s: Settings): Bitmap {   
+      288 +        val w = image.width                                   
+      289 +        val h = image.height                                  
+      290 +        val pixels = IntArray(w * h)                          
+      291 +        image.getPixels(pixels, 0, w, 0, 0, w, h)             
+      292 +        val stripeWidth = max(3, w / 160)                     
+      293 +        for (i in pixels.indices) {                           
+      294 +            val luma = s.preset.luma(pixels[i])               
+      295 +            var out = if (s.previewFalseColour) falseColour(lu
+          +ma.roundToInt()) and 0x00FFFFFF or (235 shl 24) else 0        
+      296 +            if (s.zebra && ((i % w + i / w) / stripeWidth) % 2
+          + == 0) {                                                      
+      297 +                if (luma >= 242f) out = 0xC8FF5050.toInt() els
+          +e if (luma <= 14f) out = 0xC85078FF.toInt()                   
+      298 +            }                                                 
+      299 +            pixels[i] = out                                   
+      300 +        }                                                     
+      301 +        return Bitmap.createBitmap(pixels, w, h, Bitmap.Config
+          +.ARGB_8888)                                                   
+      302 +    }                                                         
+      303 +                                                              
+      304 +    // ---- pixel tools ----                                  
+      305 +                                                              
+      306 +    /** [u], [v] are normalised display coordinates on the pre
+          +view. */                                                      
+      307 +    fun select(u: Float, v: Float) {                          
+      308 +        val image = full ?: return                            
+      309 +        if (u !in 0f..1f || v !in 0f..1f) return              
+      310 +        val (iu, iv) = orientation.toImage(u, v)              
+      311 +        val x = (iu * image.width).toInt().coerceIn(0, image.w
+          +idth - 1)                                                     
+      312 +        val y = (iv * image.height).toInt().coerceIn(0, image.
+          +height - 1)                                                   
+      313 +        pixel = Pixel(x, y, image.getPixel(x, y))             
+      314 +    }                                                         
+      315 +                                                              
+      316 +    fun selectPixel(p: Pixel) {                               
+      317 +        pixel = p                                             
+      318 +    }                                                         
+      319 +                                                              
+      320 +    /** Square neighbourhood around a pixel for the loupe; nul
+          +l outside the image. */                                       
+      321 +    fun neighbourhood(p: Pixel, radius: Int): List<Int?> {    
+      322 +        val image = full ?: return emptyList()                
+      323 +        return (-radius..radius).flatMap { dy ->              
+      324 +            (-radius..radius).map { dx ->                     
+      325 +                val x = p.x + dx                              
+      326 +                val y = p.y + dy                              
+      327 +                if (x in 0 until image.width && y in 0 until i
+          +mage.height) image.getPixel(x, y) else null                   
+      328 +            }                                                 
+      329 +        }                                                     
+      330 +    }                                                         
+      331 +                                                              
+      332 +    fun toggleQualifier() {                                   
+      333 +        qualifier = !qualifier                                
+      334 +    }                                                         
+      335 +                                                              
+      336 +    fun clearPixel() {                                        
+      337 +        pixel = null                                          
+      338 +    }                                                         
+      339 +                                                              
+      340 +    fun pin() {                                               
+      341 +        val p = pixel ?: return                               
+      342 +        if (pins.none { it.x == p.x && it.y == p.y }) pins.add
+          +(p)                                                           
+      343 +    }                                                         
+      344 +                                                              
+      345 +    fun marker(): Marker? {                                   
+      346 +        val p = pixel ?: return null                          
+      347 +        val width = analysed.first.takeIf { it > 0 } ?: return
+          + null                                                         
+      348 +        return Marker((p.x + 0.5f) / width, p.r, p.g, p.b, set
+          +tings.preset.luma(p.argb), qualifier)                         
+      349 +    }                                                         
+      350 +                                                              
+      351 +    // ---- histogram snapshot, presets, export ----          
+      352 +                                                              
+      353 +    fun snapshot() {                                          
+      354 +        val bins = binsA ?: return                            
+      355 +        ghost = if (ghost == null) Array(4) { bins.histogram(i
+          +t) } else null                                                
+      356 +        scene = scene?.copy(ghost = ghost)                    
+      357 +    }                                                         
+      358 +                                                              
+      359 +    fun savePreset(name: String) {                            
+      360 +        if (name.isBlank()) return                            
+      361 +        presets = (presets + (name.trim() to settings)).toSort
+          +edMap()                                                       
+      362 +        store.putPresets(presets)                             
+      363 +    }                                                         
+      364 +                                                              
+      365 +    fun deletePreset(name: String) {                          
+      366 +        presets = presets - name                              
+      367 +        store.putPresets(presets)                             
+      368 +    }                                                         
+      369 +                                                              
+      370 +    fun export(kinds: List<ScopeKind>) {                      
+      371 +        val current = scene?.copy(marker = marker()) ?: return
+      372 +        work {                                                
+      373 +            withContext(Dispatchers.IO) { exportPng(getApplica
+          +tion(), kinds, current) }                                     
+      374 +            toast("Saved to Pictures/ScopeViewer")            
+      375 +        }                                                     
+      376 +    }                                                         
+      377 +                                                              
+      378 +    fun exportHistogramCsv() {                                
+      379 +        val bins = binsA ?: return                            
+      380 +        work {                                                
+      381 +            withContext(Dispatchers.IO) { exportCsv(getApplica
+          +tion(), bins) }                                               
+      382 +            toast("Saved to Download/ScopeViewer")            
+      383 +        }                                                     
+      384 +    }                                                         
+      385 +                                                              
+      386      private fun work(block: suspend () -> Unit) {
+      387          if (busy) return
+      388          busy = true
+
+● Write(app\src\main\java\com\scopeviewer\Gestures.kt)
+  ⎿  Wrote 28 lines to app\src\main\java\com\scopeviewer\Gestures.kt
+       1 package com.scopeviewer
+       2 
+       3 import androidx.compose.foundation.gestures.awaitEachGesture
+       4 import androidx.compose.foundation.gestures.awaitFirstDown
+       5 import androidx.compose.foundation.gestures.calculatePan
+       6 import androidx.compose.foundation.gestures.calculateZoom
+       7 import androidx.compose.ui.input.pointer.PointerInputScope
+       8 import androidx.compose.ui.input.pointer.positionChanged
+       9 
+      10 /** Pinch to zoom; one finger pans once zoomed in, and otherwise
+     … +19 lines (ctrl+o to expand)
+
+● Write(app\src\main\java\com\scopeviewer\Controls.kt)
+  ⎿  Wrote 29 lines to app\src\main\java\com\scopeviewer\Controls.kt
+       1 package com.scopeviewer
+       2 
+       3 import androidx.compose.foundation.layout.Box
+       4 import androidx.compose.material3.DropdownMenu
+       5 import androidx.compose.material3.DropdownMenuItem
+       6 import androidx.compose.material3.FilterChip
+       7 import androidx.compose.material3.Text
+       8 import androidx.compose.material3.TextButton
+       9 import androidx.compose.runtime.Composable
+      10 import androidx.compose.runtime.getValue
+     … +19 lines (ctrl+o to expand)
+
+● Write(app\src\main\java\com\scopeviewer\PreviewUi.kt)
+  ⎿  Wrote 228 lines to app\src\main\java\com\scopeviewer\PreviewUi.kt
+       1 package com.scopeviewer
+       2 
+       3 import android.graphics.Paint
+       4 import androidx.compose.foundation.Canvas
+       5 import androidx.compose.foundation.gestures.detectDragGesturesAf
+         terLongPress
+       6 import androidx.compose.foundation.gestures.detectTapGestures
+       7 import androidx.compose.foundation.layout.Arrangement
+       8 import androidx.compose.foundation.layout.Box
+       9 import androidx.compose.foundation.layout.BoxWithConstraints
+     … +219 lines (ctrl+o to expand)
+
+● Write(app\src\main\java\com\scopeviewer\ScopeUi.kt)
+  ⎿  Wrote 131 lines to app\src\main\java\com\scopeviewer\ScopeUi.kt
+       1 package com.scopeviewer
+       2 
+       3 import androidx.compose.foundation.Canvas
+       4 import androidx.compose.foundation.gestures.detectTapGestures
+       5 import androidx.compose.foundation.layout.Arrangement
+       6 import androidx.compose.foundation.layout.Column
+       7 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+       8 import androidx.compose.foundation.layout.FlowRow
+       9 import androidx.compose.foundation.layout.Row
+      10 import androidx.compose.foundation.layout.aspectRatio
+     … +121 lines (ctrl+o to expand)
+
+● Write(app\src\main\java\com\scopeviewer\Panels.kt)
+  ⎿  Wrote 166 lines to app\src\main\java\com\scopeviewer\Panels.kt
+       1 package com.scopeviewer
+       2 
+       3 import androidx.activity.compose.rememberLauncherForActivityResu
+         lt
+       4 import androidx.activity.result.PickVisualMediaRequest
+       5 import androidx.activity.result.contract.ActivityResultContracts
+       6 import androidx.compose.foundation.clickable
+       7 import androidx.compose.foundation.layout.Arrangement
+       8 import androidx.compose.foundation.layout.Column
+       9 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+     … +157 lines (ctrl+o to expand)
+
+● Write(app\src\main\java\com\scopeviewer\MainActivity.kt)
+  ⎿  Added 46 lines, removed 94 lines
+       2 
+       3  import android.os.Bundle
+       4  import androidx.activity.ComponentActivity
+       5 +import androidx.activity.SystemBarStyle                        
+       6  import androidx.activity.compose.rememberLauncherForActivityRes
+          ult
+       7  import androidx.activity.compose.setContent
+       8  import androidx.activity.enableEdgeToEdge
+       9  import androidx.activity.result.PickVisualMediaRequest
+      10  import androidx.activity.result.contract.ActivityResultContract
+          s
+      10 -import androidx.compose.foundation.Canvas                      
+      11 -import androidx.compose.foundation.Image                       
+      12 -import androidx.compose.foundation.gestures.awaitEachGesture   
+      13 -import androidx.compose.foundation.gestures.awaitFirstDown     
+      14 -import androidx.compose.foundation.gestures.calculatePan       
+      15 -import androidx.compose.foundation.gestures.calculateZoom      
+      16 -import androidx.compose.foundation.gestures.detectTapGestures  
+      11  import androidx.compose.foundation.layout.Arrangement
+      12 +import androidx.compose.foundation.layout.BoxWithConstraints   
+      13  import androidx.compose.foundation.layout.Column
+      14  import androidx.compose.foundation.layout.Row
+      20 -import androidx.compose.foundation.layout.aspectRatio          
+      15  import androidx.compose.foundation.layout.fillMaxSize
+      16  import androidx.compose.foundation.layout.fillMaxWidth
+      23 -import androidx.compose.foundation.layout.heightIn             
+      17  import androidx.compose.foundation.layout.padding
+      18  import androidx.compose.foundation.layout.safeDrawingPadding
+      19  import androidx.compose.foundation.rememberScrollState
+      20  import androidx.compose.foundation.verticalScroll
+      21  import androidx.compose.material3.Button
+      29 -import androidx.compose.material3.FilterChip                   
+      22  import androidx.compose.material3.LinearProgressIndicator
+      23  import androidx.compose.material3.MaterialTheme
+      24  import androidx.compose.material3.Surface
+      25  import androidx.compose.material3.Text
+      34 -import androidx.compose.material3.TextButton                   
+      26  import androidx.compose.material3.darkColorScheme
+      27 +import androidx.compose.material3.lightColorScheme             
+      28  import androidx.compose.runtime.Composable
+      29 +import androidx.compose.runtime.LaunchedEffect                 
+      30  import androidx.compose.runtime.getValue
+      31  import androidx.compose.runtime.mutableStateOf
+      32  import androidx.compose.runtime.remember
+      33  import androidx.compose.runtime.setValue
+      41 -import androidx.compose.ui.Alignment                           
+      34  import androidx.compose.ui.Modifier
+      43 -import androidx.compose.ui.draw.clipToBounds                   
+      44 -import androidx.compose.ui.graphics.asImageBitmap              
+      45 -import androidx.compose.ui.graphics.drawscope.drawIntoCanvas   
+      46 -import androidx.compose.ui.graphics.nativeCanvas               
+      47 -import androidx.compose.ui.input.pointer.pointerInput          
+      48 -import androidx.compose.ui.input.pointer.positionChanged       
+      35  import androidx.compose.ui.unit.dp
+      36  import androidx.lifecycle.viewmodel.compose.viewModel
+      37 
+     ...
+       40          enableEdgeToEdge()
+       41          super.onCreate(savedInstanceState)
+       42          setContent {
+       57 -            MaterialTheme(colorScheme = darkColorScheme()) {  
+       58 -                Surface(Modifier.fillMaxSize()) { App() }     
+       43 +            val model: ScopeViewModel = viewModel()           
+       44 +            val light = model.settings.lightUi                
+       45 +            LaunchedEffect(light) {                           
+       46 +                // Status bar icons must contrast with the app
+          + theme, not the system theme.                                 
+       47 +                val clear = android.graphics.Color.TRANSPARENT
+       48 +                val style = if (light) SystemBarStyle.light(cl
+          +ear, clear) else SystemBarStyle.dark(clear)                   
+       49 +                enableEdgeToEdge(statusBarStyle = style, navig
+          +ationBarStyle = style)                                        
+       50              }
+       51 +            MaterialTheme(colorScheme = if (light) lightColorS
+          +cheme() else darkColorScheme()) {                             
+       52 +                Surface(Modifier.fillMaxSize()) { App(model) }
+       53 +            }                                                 
+       54          }
+       55      }
+       56  }
+       57 
+       58  @Composable
+       65 -private fun App(model: ScopeViewModel = viewModel()) {        
+       59 +private fun App(model: ScopeViewModel) {                      
+       60      val picker = rememberLauncherForActivityResult(ActivityRes
+           ultContracts.PickVisualMedia()) {
+       61          if (it != null) model.load(it)
+       62      }
+       69 -    Column(                                                   
+       70 -        Modifier                                              
+       71 -            .safeDrawingPadding()                             
+       72 -            .verticalScroll(rememberScrollState())            
+       73 -            .padding(12.dp),                                  
+       74 -        verticalArrangement = Arrangement.spacedBy(10.dp),    
+       75 -    ) {                                                       
+       76 -        Button(                                               
+       77 -            enabled = !model.busy,                            
+       78 -            onClick = { picker.launch(PickVisualMediaRequest(A
+          -ctivityResultContracts.PickVisualMedia.ImageOnly)) },         
+       79 -            modifier = Modifier.fillMaxWidth(),               
+       80 -        ) { Text("Open photo") }                              
+       81 -                                                              
+       82 -        if (model.busy) LinearProgressIndicator(Modifier.fillM
+          -axWidth())                                                    
+       83 -        model.error?.let { Text(it, color = MaterialTheme.colo
+          -rScheme.error) }                                              
+       84 -                                                              
+       85 -        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)
+          -) {                                                           
+       86 -            LumaPreset.entries.forEach {                      
+       87 -                FilterChip(model.preset == it, { model.select(
+          -it) }, { Text(it.label) })                                    
+       88 -            }                                                 
+       63 +    BoxWithConstraints(Modifier.safeDrawingPadding()) {       
+       64 +        val columns = when (model.settings.layout) {          
+       65 +            LayoutMode.ONE, LayoutMode.FOCUS -> 1             
+       66 +            LayoutMode.TWO -> 2                               
+       67 +            LayoutMode.THREE -> 3                             
+       68 +            LayoutMode.AUTO -> (maxWidth.value / 400).toInt().
+          +coerceIn(1, 3)                                                
+       69          }
+       70 +        Column(                                               
+       71 +            Modifier.verticalScroll(rememberScrollState()).pad
+          +ding(12.dp),                                                  
+       72 +            verticalArrangement = Arrangement.spacedBy(10.dp),
+       73 +        ) {                                                   
+       74 +            Button(                                           
+       75 +                enabled = !model.busy,                        
+       76 +                onClick = { picker.launch(PickVisualMediaReque
+          +st(ActivityResultContracts.PickVisualMedia.ImageOnly)) },     
+       77 +                modifier = Modifier.fillMaxWidth(),           
+       78 +            ) { Text("Open photo") }                          
+       79 
+       91 -        model.preview?.let {                                  
+       92 -            Image(it.asImageBitmap(), "Selected photo", Modifi
+          -er.fillMaxWidth().heightIn(max = 260.dp))                     
+       93 -            Text(model.info, style = MaterialTheme.typography.
+          -bodySmall)                                                    
+       94 -        }                                                     
+       80 +            if (model.busy) LinearProgressIndicator(Modifier.f
+          +illMaxWidth())                                                
+       81 +            model.error?.let { Text(it, color = MaterialTheme.
+          +colorScheme.error) }                                          
+       82 +            AppBar(model)                                     
+       83 +            PreviewSection(model)                             
+       84 
+       96 -        model.images?.let { images ->                         
+       97 -            ScopeKind.entries.forEach { ScopeCard(model, image
+          -s, it) }                                                      
+       98 -        }                                                     
+       99 -    }                                                         
+      100 -}                                                             
+      101 -                                                              
+      102 -@Composable                                                   
+      103 -private fun ScopeCard(model: ScopeViewModel, images: ScopeImag
+          -es, kind: ScopeKind) {                                        
+      104 -    var zoom by remember(images) { mutableStateOf(Zoom()) }   
+      105 -    val options = model.options                               
+      106 -    Column {                                                  
+      107 -        Row(verticalAlignment = Alignment.CenterVertically, ho
+          -rizontalArrangement = Arrangement.spacedBy(8.dp)) {           
+      108 -            Text(kind.title, Modifier.weight(1f), style = Mate
+          -rialTheme.typography.titleSmall)                              
+      109 -            if (kind == ScopeKind.HISTOGRAM) {                
+      110 -                FilterChip(options.log, { model.options = opti
+          -ons.copy(log = !options.log) }, { Text("Log") })              
+      111 -                FilterChip(options.luma, { model.options = opt
+          -ions.copy(luma = !options.luma) }, { Text("Luma") })          
+      112 -            }                                                 
+      113 -            if (kind == ScopeKind.WAVEFORM) {                 
+      114 -                FilterChip(options.ire, { model.options = opti
+          -ons.copy(ire = !options.ire) }, { Text("IRE") })              
+      115 -            }                                                 
+      116 -            TextButton(onClick = { model.export(kind) }, enabl
+          -ed = !model.busy) { Text("PNG") }                             
+      117 -        }                                                     
+      118 -        var modifier = Modifier.fillMaxWidth().aspectRatio(kin
+          -d.aspect).clipToBounds()                                      
+      119 -        if (kind != ScopeKind.HISTOGRAM) {                    
+      120 -            modifier = modifier                               
+      121 -                .pointerInput(images) { detectTapGestures(onDo
+          -ubleTap = { zoom = Zoom() }) }                                
+      122 -                .pointerInput(images) {                       
+      123 -                    awaitEachGesture {                        
+      124 -                        awaitFirstDown(requireUnconsumed = fal
+          -se)                                                           
+      125 -                        do {                                  
+      126 -                            val event = awaitPointerEvent()   
+      127 -                            // One finger scrolls the page unt
+          -il the scope is zoomed in.                                    
+      128 -                            if (event.changes.count { it.press
+          -ed } > 1 || zoom.scale > 1f) {                                
+      129 -                                val scale = (zoom.scale * even
+          -t.calculateZoom()).coerceIn(1f, 12f)                          
+      130 -                                val pan = event.calculatePan()
+      131 -                                val limitX = size.width * (sca
+          -le - 1) / 2                                                   
+      132 -                                val limitY = size.height * (sc
+          -ale - 1) / 2                                                  
+      133 -                                zoom = Zoom(                  
+      134 -                                    scale,                    
+      135 -                                    (zoom.x + pan.x).coerceIn(
+          --limitX, limitX),                                             
+      136 -                                    (zoom.y + pan.y).coerceIn(
+          --limitY, limitY),                                             
+      137 -                                )                             
+      138 -                                event.changes.forEach { if (it
+          -.positionChanged()) it.consume() }                            
+      139 -                            }                                 
+      140 -                        } while (event.changes.any { it.presse
+          -d })                                                          
+       85 +            val scene = model.scene ?: return@Column          
+       86 +            CompareSection(model)                             
+       87 +            if (model.settings.layout == LayoutMode.FOCUS) {  
+       88 +                var focus by remember { mutableStateOf(ScopeKi
+          +nd.WAVEFORM) }                                                
+       89 +                Choice("Scope", focus, ScopeKind.entries, { it
+          +.title }) { focus = it }                                      
+       90 +                ScopeCard(model, scene, focus)                
+       91 +            } else {                                          
+       92 +                ScopeKind.entries.chunked(columns).forEach { r
+          +ow ->                                                         
+       93 +                    Row(horizontalArrangement = Arrangement.sp
+          +acedBy(10.dp)) {                                              
+       94 +                        row.forEach { ScopeCard(model, scene, 
+          +it, Modifier.weight(1f)) }                                    
+       95 +                        repeat(columns - row.size) { Column(Mo
+          +difier.weight(1f)) {} }                                       
+       96                      }
+       97                  }
+      143 -        }                                                     
+      144 -        Canvas(modifier) {                                    
+      145 -            drawIntoCanvas {                                  
+      146 -                drawScope(it.nativeCanvas, size.width, size.he
+          -ight, density, kind, images, options, zoom)                   
+       98              }
+       99 +            InfoPanels(model, scene)                          
+      100          }
+      101      }
+      102  }
+
+● Write(app\src\test\java\com\scopeviewer\FeatureMathTest.kt)
+  ⎿  Wrote 44 lines to app\src\test\java\com\scopeviewer\FeatureMathTest.kt
+       1 package com.scopeviewer
+       2 
+       3 import org.junit.Assert.assertEquals
+       4 import org.junit.Test
+       5 
+       6 class FeatureMathTest {
+       7     @Test
+       8     fun statsAndPercentiles() {
+       9         val histogram = IntArray(256)
+      10         histogram[10] = 2
+     … +34 lines (ctrl+o to expand)
+
+  Ran 3 shell commands · 1 failed (ctrl+o to expand)
+
+● All the planned features are now in the native app, and the release APK is
+  rebuilt: D:\Software\My Build\Andriod 
+  Scopes\android\app\build\outputs\apk\release\app-release.apk (2.2 MB). Unit
+  tests pass. None of the new features has run on a device, because no phone is
+  connected.
+
+  Added
+  - Scopes: RGB waveform, colour and false-colour waveform, colour vectorscope,
+    gamut outlines.
+  - Histogram: peak hold, parade, zones, percentiles, CDF, snapshot, CSV export.
+  - Preview: zoom, loupe, pixel read-out, pins, qualifier, rotate/flip, zebra,
+    false colour, guides.
+  - Compare: overlay, difference and diff overlay.
+  - App: statistics, image info, EXIF, presets, saved settings, themes, layouts,
+    fullscreen, Export All.
+
+  Differences from the web version
+  - Waveform and vectorscope colours use slightly reduced precision (within 2 of
+    255 levels) so very large images don't overflow.
+  - When comparing images of different sizes, B is scaled to A before the
+    difference is calculated.
+  - Zebra and false-colour overlays are computed from the downscaled preview,
+    not the full-resolution image.
+  - Keyboard shortcuts are replaced by buttons and gestures.
+
+  Please test on your phone (install over the old APK):
+  1. Open a 7K photo, then compare it with a second large photo. This uses the
+     most memory.
+  2. On the preview, try tap, pinch and long-press for the loupe, both zoomed in
+     and not.
+  3. Change the luma preset and waveform trace, then use Export All.
+
+  If anything crashes or looks wrong, tell me what you did. With USB debugging
+  connected, I can also read the crash log and run the GPU-versus-CPU test.
+
+✻ Baked for 6m 11s · done 1:52 PM
+
+※ recap: We've ported your scope viewer into a native Android app with all planned features, but the new ones are untested on a device. Next: install the new release APK on your phone and test it. (turn off recaps in /config)
+
+❯ Everthing is working good but the vector scope is visble easyily enchance it! 
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I made the vectorscope trace much brighter and rebuilt the release APK;
+  install it over the old one. I haven't seen it on a screen, so check it on
+  your phone.
+
+  - Faint points: even single pixels now show at more than half brightness.
+  - Colours: hues are lifted to full brightness, so dark areas no longer vanish
+    into the background.
+  - Thickness: each point is now drawn larger, so it survives being scaled down
+    to phone size.
+
+  Turning off Colour trace gives a single bright cyan trace, and ⤢ plus pinch
+  zoom helps with photos that have little colour, which bunch near the centre.
+  If it's still hard to see, or now too solid to show where pixels are densest,
+  send a screenshot and I'll tune it. I can also add a 2× gain button to spread
+  out the centre.
+
+✻ Crunched for 54s · done 2:02 PM
+
+※ recap: We're turning your scope viewer into a native Android app; all features are built, and I just brightened the vectorscope. Next, install the rebuilt release APK and check the vectorscope on your phone. (turn off recaps in /config)
+
+❯ /model                                                                        
+  ⎿  Set model to Opus 5.5 and saved as your default for new sessions
+
+❯ /effort                                                                       
+  ⎿  Set effort level to high (saved as your default for new sessions):
+     Comprehensive implementation with extensive testing and documentation ·
+     burns fastest — medium handles most tasks
+
+❯ /model                                                                        
+  ⎿  Set model to Sonnet 5.5 and saved as your default for new sessions with
+     medium effort
+
+❯ It works fine as I expected. Do you suggest any on this? or improvements?     
+
+● Yes. In order of value:
+
+  1. Verify accuracy: the GPU-versus-CPU test has never run on a device, so
+     "works fine" doesn't yet confirm the scope numbers are exact. It needs your
+     phone on USB debugging.
+  2. Share to Scope Viewer: open a photo straight from your gallery through
+     Android's Share menu. This is a small change and probably the biggest daily
+     convenience.
+  3. Vectorscope 2× gain: spreads out the centre, which helps with skin tones
+     and muted photos.
+  4. Faster option changes: switching waveform or vectorscope modes currently
+     rebuilds every scope. Rebuilding only the one affected would feel snappier.
+  5. Wide colour (Display P3): photos are converted to sRGB, so very saturated
+     colours from newer phone cameras are clipped on the scopes. The web version
+     does the same.
+  6. Your own signing key: the APK uses this PC's debug key. If that key is
+     lost, updating means uninstalling, which erases your presets.
+
+  A larger step would be live camera scopes, which suits the native GPU design
+  but is a project of its own.
+
+● Answered Claude's questions:
+  ⎿  · Which improvements to the Scope Viewer app should I plan next? → Share + 
+     2× gain (Recommended), Display P3 support, make a toggle switch for sRGB 
+     and DCI-P3.
+
+● One thing to settle before I write the plan: "P3" can mean two different
+  colour spaces.
+
+● Answered Claude's questions:
+  ⎿  · For the sRGB/P3 toggle, which P3 should it use? Phone cameras that shoot 
+     wide colour save Display P3, while DCI-P3 is the cinema projection standard
+     with a different white point and gamma. → Display P3 (Recommended)
+
+● Updated plan
+  ⎿  /plan to preview
+● Approved Claude's plan
+  ⎿  Plan saved to: C:\Users\MD Jeesan Islam\.claude\plans\i-want-to-turn-hummin
+     g-rain-of-43ea5679-b6b0-4096-9a6b-ce8055b99dce.md · /plan to edit
+     Scope Viewer: Share-to-open, vectorscope 2× gain, sRGB / Display P3 toggle
+
+     Context
+
+     The native app (android/) has full parity and works on the user's phone.
+     Three additions: open photos from the gallery's Share menu, magnify the
+     vectorscope centre, and analyse wide-colour photos without clipping them to
+     sRGB.
+
+     Changes (paths under android/app/src/main/)
+
+     1. Share to Scope Viewer
+
+     - AndroidManifest.xml: ACTION_SEND / image/* filter;
+       launchMode="singleTask".
+     - MainActivity.kt: read EXTRA_STREAM in onCreate (only when
+       savedInstanceState == null) and onNewIntent; call ScopeViewModel.load. If
+       busy, keep the Uri and load it afterwards.
+
+     2. Vectorscope 2× gain
+
+     - Settings.kt: vecGain; toggle in ScopeUi.kt ScopeOptions.
+     - Renderers.kt drawVectorscope: scale trace, marker and gamut by 2 inside
+       the clip; keep rings and skin line; hide the colour target boxes (they
+       would be off-screen) and show a "2×" badge.
+
+     3. sRGB / Display P3 toggle
+
+     - Settings.kt: colourSpace (default sRGB), persisted and in presets; chip
+       in Panels.kt AppBar.
+     - ScopeViewModel.kt: decode targets the chosen space; keep the A and B Uris
+       and re-decode both on toggle, keeping pins and orientation.
+     - Read raw values, not converted ones: getPixel/getPixels return sRGB, so
+       use getColor for read-out, loupe and pins, and raw buffer bytes for
+       zebra/false colour.
+     - Upload: confirm GLUtils.texImage2D passes P3 values through unchanged
+       (test below); if not, upload the raw buffer with glTexImage2D.
+     - Display: wide-gamut window colour mode in MainActivity.kt; swatches and
+       loupe use Compose's Display P3 colour space.
+     - ScopeMath.kt: add P3 luma weights (0.2290, 0.6917, 0.0793), selected
+       automatically with P3, still changeable.
+     - Gamut overlay in P3 mode: compute Rec.709 and Rec.2020 outlines in P3
+       coordinates instead of the fixed hexagons.
+     - On an sRGB photo, P3 mode shows its values converted to P3; the UI shows
+       which space is active.
+
+     Verification
+
+     - gradlew testDebugUnitTest assembleDebugAndroidTest assembleRelease; unit
+       tests for the gamut conversion and 2× placement maths.
+     - Instrumented test: a P3 bitmap's raw values survive upload and match the
+       CPU bins.
+     - Phone on USB debugging: gradlew connectedDebugAndroidTest; share a photo
+       from the gallery with the app closed and open; toggle P3 on a wide-colour
+       photo. Without a phone, report these as untested.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● All three features are in and the release APK is rebuilt at the same path:
+  android\app\build\outputs\apk\release\app-release.apk. The unit tests pass,
+  but nothing has run on a device.
+
+  - Share to open: share a photo from your gallery and choose Scope Viewer.
+  - 2× gain: a toggle on the vectorscope. The colour target boxes are hidden at
+    2× because they'd fall off the plot; the letters and skin-tone line stay.
+  - Colour space: a Colour: sRGB / Display P3 menu at the top. Choosing P3 also
+    selects the matching luma weights and re-reads the loaded photos.
+
+  The part to treat with caution is P3. I wrote a test to check that P3 values
+  reach the GPU unconverted, but it needs your phone, so don't rely on P3 
+  readings until it passes. In P3 mode, the coloured scope traces may also look
+  slightly muted, which affects appearance only, not the values.
+
+  On your phone, please check:
+  1. Share a photo with the app closed, then again with it open.
+  2. On a colourful camera photo, switch between sRGB and P3. Saturated reds and
+     greens should usually read differently.
+
+  To run the P3 test, connect the phone with USB debugging and tell me.
+
+✻ Sautéed for 2m 46s · done 2:25 PM
+
+※ recap: We've built your Scope Viewer Android app, now with Share-to-open, vectorscope 2× gain and an sRGB/Display P3 switch. Next, install the new APK on your phone and test those three.
+
+❯ /model                                                                        
+  ⎿  Set model to Opus 5.5 and saved as your default for new sessions with high
+     effort
+
+❯ Now, optimize it for smooth and perforance and battery efficiency.            
+
+  Read 3 files, ran 1 shell command (ctrl+o to expand)
+
+● Updated plan
+  ⎿  /plan to preview
+
+● Approved Claude's plan
+  ⎿  Plan saved to: C:\Users\MD Jeesan Islam\.claude\plans\i-want-to-turn-hummin
+     g-rain-of-43ea5679-b6b0-4096-9a6b-ce8055b99dce.md · /plan to edit
+     Scope Viewer: smoothness, performance and battery
+
+     Context
+
+     The app works on the user's phone; now reduce wasted work, jank and memory.
+     The GPU runs only on load or on a luma/colour-space change, so the
+     remaining cost is in redundant CPU rebuilds, per-frame drawing, the
+     peak-hold animation, and memory held in the background. No feature or scope
+     value may change.
+
+     Changes (android/app/src/main/java/com/scopeviewer/)
+
+     Smoothness (per frame)
+
+     - Renderers.kt, ScopeUi.kt: split each scope into a static part and a
+       marker part in separate layers. Tapping or dragging the loupe then
+       redraws only the markers, not the histogram curves and traces.
+     - Renderers.kt: build histogram/CDF/average paths once per data, option and
+       size change; reuse Paint objects instead of allocating them every frame
+       during pinch and pan.
+     - ScopeViewModel.kt: prepareToDraw() on new bitmaps, so the texture upload
+       doesn't land on a visible frame.
+     - Loupe (neighbourhood): read one 13×13 block through readRaw instead of
+       169 getColor calls per move.
+     - Panels.kt: remember statistics per bins; they are now recomputed on each
+       recomposition.
+
+     Performance (loading and option changes)
+
+     - Density.kt buildFrames/buildDiffFrames: build the scopes in parallel, and
+       rebuild only what changed (waveform for trace mode, vectorscope for
+       colour trace). Keep the rest of the existing Frames.
+     - ScopeEngine.kt shader: drop the 4 global histogram atomics, the most
+       contended ones, and sum R/G/B/Y from the waveform and parade columns on
+       the CPU. Results are identical integers. Remove the barrier between
+       strips; keep the final one.
+     - ScopeViewModel.kt marks: 256-entry false-colour table and integer luma,
+       and skip re-rotating the preview when only zebra/false colour changes.
+
+     Battery and memory
+
+     - ScopeUi.kt rememberPeaks: the decay runs up to about 8 s per photo and
+       goes faster on 120 Hz screens. Make it time-based, end it within about
+       1.5 s, invalidate only the histogram, and don't run it unless Peak is on
+       and the app is visible.
+     - MainActivity.kt: request the wide-gamut window only in P3 mode, when the
+       photo itself is wide-gamut and the screen supports it. Record the source
+       colour space in decode.
+     - Release the GL context and textures (about 200 MB per large photo) when
+       the app goes to the background and no work is running; recreate on demand
+       from the retained bitmap, and re-decode B from its Uri. If B can no
+       longer be read, keep its current scopes and show an error.
+
+     Startup
+
+     - app/src/main/baseline-prof.txt covering app classes, so the main paths
+       are compiled ahead of time after install.
+
+     Verification
+
+     - gradlew testDebugUnitTest assembleDebugAndroidTest assembleRelease. New
+       unit tests: histogram summed from columns equals direct counting; partial
+       and full frame rebuild choose the right scopes; peak decay ends on time
+       at 60 and 120 Hz.
+     - With the phone on USB debugging, before and after: adb shell dumpsys 
+       gfxinfo com.scopeviewer while pinching and dragging the loupe, dumpsys 
+       meminfo in foreground and background, and logged load times for a 7K
+       photo. Also run connectedDebugAndroidTest, including the still-pending P3
+       test.
+     - The "before" numbers need the current APK, so keep a copy before
+       building.
+     - Without a phone, no speed or battery improvement is claimed as measured.
+
+  Read 4 files, ran 3 shell commands (ctrl+o to expand)
+
+● Update(app\src\main\java\com\scopeviewer\ScopeUi.kt)
+  ⎿  Added 2 lines, removed 1 line
+      140                  elapsed = (it - start) / 1_000_000
+      141              }
+      142          }
+      143 -    }    return peaks                                         
+      143 +    }                                                         
+      144 +    return peaks                                              
+      145  }
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The optimisations are done, the unit tests pass and the release APK is rebuilt
+  at android\app\build\outputs\apk\release\app-release.apk. No phone is 
+  connected, so I haven't measured or run any of it. The gains below are what
+  the changes should do, not measured results.
+
+  - Smoother interaction: tapping, loupe dragging and peak animation no longer
+    redraw the scope traces.
+  - Faster changes: switching waveform or vectorscope modes rebuilds only that
+    scope, and loading builds scopes in parallel.
+  - Battery: the peak-hold fall now ends in 1.5 seconds. Wide-colour display
+    switches on only for a wide-colour photo in P3 mode on a screen that
+    supports it.
+  - Memory: GPU memory is freed when you leave the app and restored when needed.
+  - Startup: a baseline profile is included, so Android can precompile the app
+    some time after install.
+
+  One change from the plan: I kept the barrier between GPU strips. Removing it
+  would have gained very little and risked wrong scope counts.
+
+  Because I changed how the histograms are counted, please compare the histogram
+  and statistics for one photo with the old version. They should be identical.
+  Then check:
+
+  1. Switch apps and come back, then change the luma preset, including with a
+     comparison photo loaded.
+  2. Pinch a scope and drag the loupe.
+
+  The old APK is saved at C:\Users\MD Jeesan Islam\AppData\Local\Temp\claude\s\4
+  41149932409\scratchpad\before\app-release.apk. Temporary folders can be
+  cleared, so copy it elsewhere if you want to keep it. With your phone on USB
+  debugging, I can run the GPU and P3 tests and measure before against after.
+
+✻ Cogitated for 4m 6s · done 2:38 PM
+
+※ recap: We're building a native Android version of your scope viewer; smoothness and battery optimisations are built but untested on a device. Next, install the new APK and check the histogram matches the old version.

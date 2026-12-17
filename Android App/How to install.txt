@@ -1,0 +1,17 @@
+SCOPE VIEWER - ANDROID
+======================
+
+Needs Android 10 or newer.
+
+1. Copy "Scope Viewer.apk" to your phone (USB cable, Drive, WhatsApp, etc.).
+2. Tap the file on the phone.
+3. If Android asks, allow "Install unknown apps" for the app you opened it from.
+4. Tap Install, then open "Scope Viewer".
+5. Tap "Open photo". You can also use Share > Scope Viewer from your gallery.
+
+Scopes hard to read? Move the "Trace" slider (what comes from your photo) or
+the "Grid" slider (the fixed lines and targets) near the top of the app.
+
+Updating from an older version: install the new file over the old one.
+
+The "source" folder is only for developers. You do not need it to use the app.
